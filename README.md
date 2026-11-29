@@ -1,6 +1,10 @@
 <div align="center">
 
-<img src="docs/assets/ali-haider-logo.png" alt="Ali Haider Industries Logo" width="240" />
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/ali-haider-logo-dark.png" />
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/ali-haider-logo-light.png" />
+  <img src="docs/assets/ali-haider-logo-light.png" alt="Ali Haider Industries Logo" width="240" />
+</picture>
 
 # WeaveSync SCADA
 
