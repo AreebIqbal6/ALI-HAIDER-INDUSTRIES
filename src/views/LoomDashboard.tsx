@@ -71,21 +71,33 @@ export const LoomDashboard: React.FC = () => {
   const elapsedMins = Math.floor(elapsedStopMs / 60000);
   const elapsedSecs = Math.floor((elapsedStopMs % 60000) / 1000);
 
+  const formatKarachiTime = (iso?: string | null) => {
+    if (!iso) return '—';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return '—';
+    return new Intl.DateTimeFormat('en-US', {
+      timeZone: 'Asia/Karachi',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    }).format(d);
+  };
+
   return (
     <div className="flex flex-col h-[calc(100dvh-56px)] bg-[#e8ebf0]">
       {/* Top Breadcrumb & Inspection Header */}
       <div className="bg-white border-b border-slate-300 px-3 sm:px-4 py-2.5 sm:py-3 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-2.5">
-        <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
+        <div className="flex items-center gap-2 sm:gap-3 flex-wrap min-w-0">
           <button
             type="button"
             onClick={() => setSelectedMachineId('GLOBAL')}
-            className="flex items-center gap-1 px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 active:bg-slate-300 text-slate-700 rounded-lg text-xs font-semibold transition-colors cursor-pointer"
+            className="flex items-center gap-1 px-2.5 py-1.5 min-h-[36px] bg-slate-100 hover:bg-slate-200 active:bg-slate-300 text-slate-700 rounded-lg text-xs font-semibold transition-colors cursor-pointer shrink-0"
           >
             <ArrowLeft size={15} />
-            <span className="hidden xs:inline">Fleet</span> Grid
+            <span className="hidden sm:inline">Fleet</span> Grid
           </button>
 
-          <div className="h-5 w-px bg-slate-200 hidden xs:block" />
+          <div className="h-5 w-px bg-slate-200 hidden sm:block" />
 
           <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
             <h1 className="text-base sm:text-lg font-bold text-slate-900 tracking-tight leading-none">
@@ -136,11 +148,11 @@ export const LoomDashboard: React.FC = () => {
       </div>
 
       {/* Navigation Sub-Tabs */}
-      <div className="bg-white px-2 sm:px-4 border-b border-slate-200 flex gap-1 sm:gap-2 overflow-x-auto scrollbar-none py-1.5">
+      <div className="bg-white px-2 sm:px-4 border-b border-slate-200 flex gap-1 sm:gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden py-1.5">
         <button
           type="button"
           onClick={() => setActiveTab('subsystems')}
-          className={`flex items-center gap-1.5 py-1.5 px-3 rounded-lg text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+          className={`flex items-center gap-1.5 py-2 min-h-[40px] px-3 rounded-lg text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
             activeTab === 'subsystems'
               ? 'bg-slate-900 text-white shadow-sm'
               : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
@@ -152,7 +164,7 @@ export const LoomDashboard: React.FC = () => {
         <button
           type="button"
           onClick={() => setActiveTab('hardware')}
-          className={`flex items-center gap-1.5 py-1.5 px-3 rounded-lg text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+          className={`flex items-center gap-1.5 py-2 min-h-[40px] px-3 rounded-lg text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
             activeTab === 'hardware'
               ? 'bg-slate-900 text-white shadow-sm'
               : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
@@ -164,7 +176,7 @@ export const LoomDashboard: React.FC = () => {
         <button
           type="button"
           onClick={() => setActiveTab('logs')}
-          className={`flex items-center gap-1.5 py-1.5 px-3 rounded-lg text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+          className={`flex items-center gap-1.5 py-2 min-h-[40px] px-3 rounded-lg text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
             activeTab === 'logs'
               ? 'bg-slate-900 text-white shadow-sm'
               : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
@@ -190,7 +202,7 @@ export const LoomDashboard: React.FC = () => {
                     </h2>
                     <p className="text-[11px] text-red-800 mt-0.5">
                       Cause: <strong>{formatStopCategory(loom.stopCategory)}</strong> • Since:{' '}
-                      {new Date(loom.since).toLocaleTimeString()}
+                      {formatKarachiTime(loom.since)}
                     </p>
                   </div>
                 </div>
@@ -269,7 +281,7 @@ export const LoomDashboard: React.FC = () => {
 
         {activeTab === 'logs' && (
           <div className="max-w-5xl mx-auto bg-white rounded-xl border border-slate-200/90 p-3.5 sm:p-5 shadow-sm">
-            <div className="flex items-center justify-between mb-3">
+            <div className="flex flex-wrap items-center justify-between gap-1.5 mb-3">
               <h2 className="text-xs sm:text-sm font-semibold text-slate-800 flex items-center gap-1.5">
                 <Clock size={15} className="text-slate-500" />
                 <span>Shift stoppage log ({loom.machineId})</span>
@@ -277,7 +289,7 @@ export const LoomDashboard: React.FC = () => {
               <span className="text-[11px] font-mono text-slate-500">{shiftKpis.shift.name}</span>
             </div>
 
-            <div className="overflow-x-auto scrollbar-none -mx-3.5 sm:mx-0 px-3.5 sm:px-0">
+            <div className="overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden -mx-3.5 sm:mx-0 px-3.5 sm:px-0">
               <table className="w-full text-left text-xs min-w-[500px]">
                 <thead className="bg-slate-50 text-slate-600 font-medium text-[11px] border-b border-slate-200">
                   <tr>
@@ -291,8 +303,8 @@ export const LoomDashboard: React.FC = () => {
                 <tbody className="divide-y divide-slate-100 font-medium">
                   {isStopped ? (
                     <tr className="bg-red-50/60 font-semibold">
-                      <td className="py-2.5 px-2.5 font-mono text-red-700">
-                        {new Date(loom.since).toLocaleTimeString()}
+                      <td className="py-2.5 px-2.5 font-mono text-red-700 whitespace-nowrap">
+                        {formatKarachiTime(loom.since)}
                       </td>
                       <td className="py-2.5 px-2.5 font-semibold text-red-600">
                         {loom.stopCategory || 'Unclassified'} (Active)

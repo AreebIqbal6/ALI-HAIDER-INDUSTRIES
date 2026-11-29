@@ -32,41 +32,57 @@ export const HardwarePinInspector: React.FC<HardwarePinInspectorProps> = ({ loom
   }
 
   const rawHistory: PinHistoryEntry[] = pinData.rawPinHistory || [];
+  const isLdl = loom.sources.includes('LDL');
+  const gpioMap: Record<string, string> = isLdl
+    ? {
+        PI_STRT: 'GPIO 36',
+        PI_PP: 'GPIO 4 [PCNT]',
+        PI_WD: 'GPIO 32',
+        PI_FD: 'GPIO 33',
+        PI_LD: 'GPIO 35',
+        PI_RES: 'GPIO 39',
+      }
+    : {
+        PI_STRT: 'GPIO 4',
+        PI_PP: 'GPIO 32 [PCNT]',
+        PI_WD: 'GPIO 33',
+        PI_FD: 'GPIO 14',
+      };
 
   const pins = [
     {
       id: 'PI_STRT',
-      pinNum: 'XP Pin 9 -> GPIO 4',
+      pinNum: `XP Pin 9 -> ${gpioMap.PI_STRT}`,
       name: 'Run / Stop Status',
       active: Boolean(pinData.piStrt),
-      description: 'SUMO motor drive enable status signal (GPIO 4)',
+      description: `SUMO motor drive enable status signal (${gpioMap.PI_STRT})`,
       activeColor: 'bg-emerald-950/70 text-emerald-300 border-emerald-700/60',
       inactiveColor: 'bg-slate-900/60 text-slate-500 border-slate-800',
     },
     {
       id: 'PI_PP',
-      pinNum: 'XP Pin 7 -> GPIO 32 [PCNT]',
+      pinNum: `XP Pin 7 -> ${gpioMap.PI_PP}`,
       name: 'Pick Pulse (Beat-Up)',
       active: Boolean(pinData.piPp),
-      description: 'ESP32 Hardware PCNT counter register (GPIO 32, 200 APB cycle glitch filter)',
+      description: `ESP32 Hardware PCNT counter register (${gpioMap.PI_PP}, 200 APB cycle glitch filter)`,
       activeColor: 'bg-slate-800 text-slate-200 border-slate-600',
       inactiveColor: 'bg-slate-900/60 text-slate-500 border-slate-800',
     },
     {
       id: 'PI_WD',
-      pinNum: 'XP Pin 8 -> GPIO 33',
+      pinNum: `XP Pin 8 -> ${gpioMap.PI_WD}`,
       name: 'Warp Stop Trigger',
       active: Boolean(pinData.piWd),
-      description: 'TSF drop wire bus contact closure (GPIO 33)',
+      description: `TSF drop wire bus contact closure (${gpioMap.PI_WD})`,
       activeColor: 'bg-red-950/70 text-red-300 border-red-700/60',
       inactiveColor: 'bg-slate-900/60 text-slate-500 border-slate-800',
     },
     {
       id: 'PI_FD',
-      pinNum: 'XP Pin 10 -> GPIO 14',
+      pinNum: `XP Pin 10 -> ${gpioMap.PI_FD}`,
       name: 'Filling (Weft) Stop',
       active: Boolean(pinData.piFd),
-      description: 'FD1/FD2 optical sensor arrival check (GPIO 14)',
+      description: `FD1/FD2 optical sensor arrival check (${gpioMap.PI_FD})`,
       activeColor: 'bg-amber-950/70 text-amber-300 border-amber-700/60',
       inactiveColor: 'bg-slate-900/60 text-slate-500 border-slate-800',
     },
@@ -138,7 +154,7 @@ export const HardwarePinInspector: React.FC<HardwarePinInspectorProps> = ({ loom
 
       {/* Verified Edge Transition History */}
       <div className="p-3.5 rounded-xl bg-slate-900/80 border border-slate-800 space-y-2">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-1.5">
           <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-200">
             <History size={14} className="text-blue-400" />
             <span>Raw Pin Transition Evidence</span>
@@ -153,14 +169,14 @@ export const HardwarePinInspector: React.FC<HardwarePinInspectorProps> = ({ loom
             No transition edge events recorded for active running state.
           </p>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left font-mono text-[11px]">
+          <div className="overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <table className="w-full text-left font-mono text-[11px] min-w-[400px]">
               <thead>
                 <tr className="border-b border-slate-800 text-slate-400 text-[10px]">
-                  <th className="pb-1.5">Signal Pin</th>
-                  <th className="pb-1.5">GPIO Mapping</th>
-                  <th className="pb-1.5">Logic Level</th>
-                  <th className="pb-1.5">Stop Offset</th>
+                  <th className="pb-1.5 px-2 whitespace-nowrap">Signal Pin</th>
+                  <th className="pb-1.5 px-2 whitespace-nowrap">GPIO Mapping</th>
+                  <th className="pb-1.5 px-2 whitespace-nowrap">Logic Level</th>
+                  <th className="pb-1.5 px-2 whitespace-nowrap">Stop Offset</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60 text-slate-300">
@@ -169,17 +185,13 @@ export const HardwarePinInspector: React.FC<HardwarePinInspectorProps> = ({ loom
                   const offset = item.offsetMsFromStop ?? item.ms ?? 0;
                   return (
                     <tr key={idx} className="hover:bg-slate-800/40">
-                      <td className="py-1.5 font-semibold text-white">{item.pin}</td>
-                      <td className="py-1.5 text-slate-400">
-                        {item.pin === 'PI_STRT'
-                          ? 'GPIO 4'
-                          : item.pin === 'PI_PP'
-                            ? 'GPIO 32 [PCNT]'
-                            : item.pin === 'PI_WD'
-                              ? 'GPIO 33'
-                              : 'GPIO 14'}
+                      <td className="py-1.5 px-2 font-semibold text-white whitespace-nowrap">
+                        {item.pin}
                       </td>
-                      <td className="py-1.5">
+                      <td className="py-1.5 px-2 text-slate-400 whitespace-nowrap">
+                        {gpioMap[item.pin] ?? 'GPIO Auxiliary'}
+                      </td>
+                      <td className="py-1.5 px-2 whitespace-nowrap">
                         <span
                           className={`px-1.5 py-0.5 rounded text-[9px] font-semibold ${
                             level === 1

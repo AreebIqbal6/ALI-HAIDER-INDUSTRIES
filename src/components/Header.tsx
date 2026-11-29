@@ -47,6 +47,15 @@ export const Header: React.FC = () => {
     return () => clearInterval(timer);
   }, []);
 
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileMenuOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [mobileMenuOpen]);
+
   const selectedLoom = selectedMachineId !== 'GLOBAL' ? looms[selectedMachineId] : null;
   const isStopped = Boolean(selectedLoom && selectedLoom.state === 'STOPPED');
   const isSelectedOffline = Boolean(selectedLoom && selectedLoom.state === 'OFFLINE');
@@ -57,14 +66,14 @@ export const Header: React.FC = () => {
 
   return (
     <>
-      <header className="bg-[#1e293b] text-slate-100 px-2.5 sm:px-4 border-b border-slate-700 shadow-md h-14 flex items-center justify-between select-none relative z-30">
+      <header className="bg-[#1e293b] text-slate-100 px-2.5 sm:px-4 border-b border-slate-700 shadow-md h-14 flex items-center justify-between gap-2 select-none relative z-30">
         {/* Left: Branding & Navigation */}
-        <div className="flex items-center gap-1.5 sm:gap-3 h-full">
+        <div className="flex items-center gap-1.5 sm:gap-3 h-full min-w-0">
           {/* Mobile Menu Toggle Button */}
           <button
             type="button"
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className="md:hidden text-slate-300 hover:text-white p-1.5 rounded-lg active:bg-slate-800 transition-colors cursor-pointer"
+            className="md:hidden text-slate-300 hover:text-white p-2 min-h-[40px] min-w-[40px] flex items-center justify-center rounded-lg active:bg-slate-800 transition-colors cursor-pointer shrink-0"
             aria-label="Toggle navigation menu"
             aria-expanded={mobileMenuOpen}
           >
@@ -76,7 +85,7 @@ export const Header: React.FC = () => {
             <button
               type="button"
               onClick={() => setSelectedMachineId('GLOBAL')}
-              className="flex md:hidden items-center gap-1 bg-blue-600/90 active:bg-blue-700 text-white text-[11px] font-semibold px-2 py-1 rounded-lg shadow-sm cursor-pointer"
+              className="flex md:hidden items-center gap-1 bg-blue-600/90 active:bg-blue-700 text-white text-[11px] font-semibold px-2.5 min-h-[34px] rounded-lg shadow-sm cursor-pointer shrink-0"
             >
               <ArrowLeft size={13} />
               <span>Fleet</span>
@@ -90,9 +99,9 @@ export const Header: React.FC = () => {
               setSelectedMachineId('GLOBAL');
               router.push('/');
             }}
-            className="flex items-center gap-2 cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 rounded-lg"
+            className="flex items-center gap-2 cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400 rounded-lg min-w-0"
           >
-            <div className="h-8 w-8 sm:h-9 sm:w-9 flex items-center justify-center flex-shrink-0">
+            <div className="h-7 w-7 sm:h-9 sm:w-9 flex items-center justify-center flex-shrink-0">
               <Image
                 src="/logo.png"
                 alt="Ali Haider Industries"
@@ -103,12 +112,12 @@ export const Header: React.FC = () => {
                 style={{ filter: 'brightness(0) invert(1)' }}
               />
             </div>
-            <div className="flex flex-col">
+            <div className="flex flex-col min-w-0">
               <div className="flex items-center gap-1">
-                <span className="font-bold text-xs sm:text-sm tracking-tight text-white leading-tight">
+                <span className="font-bold text-xs sm:text-sm tracking-tight text-white leading-tight truncate">
                   WEAVESYNC
                 </span>
-                <span className="text-[9px] font-semibold px-1 py-0.5 rounded bg-slate-800 text-blue-400 border border-slate-700 hidden xs:inline">
+                <span className="text-[9px] font-semibold px-1 py-0.5 rounded bg-slate-800 text-blue-400 border border-slate-700 hidden sm:inline">
                   SCADA
                 </span>
               </div>
@@ -282,7 +291,13 @@ export const Header: React.FC = () => {
 
       {/* Mobile Collapsible Navigation Drawer */}
       {mobileMenuOpen && (
-        <div className="md:hidden fixed inset-x-0 top-14 z-40 bg-[#1e293b]/98 backdrop-blur-md border-b border-slate-700 shadow-xl px-4 py-4 space-y-3">
+        <>
+          <div
+            aria-hidden="true"
+            onClick={() => setMobileMenuOpen(false)}
+            className="md:hidden fixed inset-0 top-14 z-30 bg-slate-900/50 backdrop-blur-[1px]"
+          />
+          <div className="md:hidden fixed inset-x-0 top-14 z-40 bg-[#1e293b]/98 backdrop-blur-md border-b border-slate-700 shadow-xl px-4 py-4 space-y-3 max-h-[calc(100dvh-56px)] overflow-y-auto">
           {/* Quick Factory Stats Strip in Mobile Menu */}
           <div className="grid grid-cols-3 gap-2 p-2.5 rounded-xl bg-slate-800/90 border border-slate-700 text-center font-mono">
             <div>
@@ -391,7 +406,8 @@ export const Header: React.FC = () => {
             </span>
             <span className="text-[10px] text-slate-500">SITE Area, Karachi</span>
           </div>
-        </div>
+          </div>
+        </>
       )}
     </>
   );

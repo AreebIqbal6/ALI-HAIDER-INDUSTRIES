@@ -164,7 +164,7 @@ export const AnalyticsDashboard: React.FC = () => {
 
       {!hasConnectedLooms ? (
         /* Honest Industrial Empty State */
-        <div className="bg-white rounded-xl border border-slate-200/90 p-8 sm:p-12 text-center shadow-sm max-w-2xl mx-auto my-8">
+        <div className="bg-white rounded-xl border border-slate-200/90 p-5 sm:p-12 text-center shadow-sm max-w-2xl mx-auto my-4 sm:my-8">
           <div className="w-12 h-12 bg-slate-100 text-slate-700 border border-slate-200 rounded-xl flex items-center justify-center mx-auto mb-3">
             <Radio size={20} strokeWidth={1.75} />
           </div>
@@ -174,7 +174,7 @@ export const AnalyticsDashboard: React.FC = () => {
           <p className="text-xs sm:text-sm text-slate-500 mt-1.5 max-w-md mx-auto leading-relaxed">
             {emptyCopy.description}
           </p>
-          <div className="mt-5 inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-100 border border-slate-200 text-xs font-mono text-slate-700">
+          <div className="mt-5 inline-flex max-w-full flex-wrap items-center justify-center gap-2 px-3 py-1.5 rounded-lg bg-slate-100 border border-slate-200 text-xs font-mono text-slate-700 break-words">
             <span className={`w-2 h-2 rounded-full ${emptyCopy.dotClass}`} />
             <span>{emptyCopy.endpointNote}</span>
           </div>
@@ -238,8 +238,8 @@ export const AnalyticsDashboard: React.FC = () => {
             </div>
 
             {/* Downtime Pareto Chart */}
-            <div className="bg-white p-4 sm:p-5 rounded-xl border border-slate-200/90 shadow-sm col-span-1 md:col-span-2 min-h-[240px] flex flex-col">
-              <div className="flex items-center justify-between mb-2">
+            <div className="bg-white p-4 sm:p-5 rounded-xl border border-slate-200/90 shadow-sm col-span-1 md:col-span-2 min-h-[260px] flex flex-col">
+              <div className="flex flex-wrap items-center justify-between gap-1.5 mb-2">
                 <h2 className="text-xs font-semibold text-slate-700">
                   Downtime Pareto: minutes lost ({totalLooms} machine{totalLooms > 1 ? 's' : ''})
                 </h2>
@@ -255,8 +255,8 @@ export const AnalyticsDashboard: React.FC = () => {
                   </span>
                 </div>
               ) : (
-                <div className="flex-1 w-full min-h-[180px]">
-                  <ResponsiveContainer width="100%" height="100%">
+                <div className="w-full h-[210px] sm:h-[240px]">
+                  <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={180}>
                     <BarChart data={paretoData} margin={{ top: 5, right: 10, left: -25, bottom: 20 }}>
                       <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
                       <XAxis
@@ -293,7 +293,7 @@ export const AnalyticsDashboard: React.FC = () => {
 
           {/* Connected Fleet Production Summary Table */}
           <div className="bg-white p-4 sm:p-5 rounded-xl border border-slate-200/90 shadow-sm">
-            <div className="flex items-center justify-between mb-3">
+            <div className="flex flex-wrap items-center justify-between gap-1.5 mb-3">
               <h2 className="text-xs sm:text-sm font-semibold text-slate-800">
                 Live machine telemetry breakdown
               </h2>
@@ -302,7 +302,7 @@ export const AnalyticsDashboard: React.FC = () => {
               </span>
             </div>
 
-            <div className="overflow-x-auto scrollbar-none">
+            <div className="overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               <table className="w-full text-left text-xs min-w-[600px]">
                 <thead className="bg-slate-50 text-slate-600 font-medium text-[11px] border-b border-slate-200">
                   <tr>

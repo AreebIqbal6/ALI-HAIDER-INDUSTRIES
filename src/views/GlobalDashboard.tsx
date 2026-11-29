@@ -22,7 +22,7 @@ export const GlobalDashboard: React.FC = () => {
       {/* Top Shift & Fleet Summary Block (Scrolls naturally on mobile, sticky on sm+) */}
       <div className="sm:sticky sm:top-0 z-20 sm:bg-[#e8ebf0]/95 sm:backdrop-blur-sm pb-3 sm:pb-4 pt-0.5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-3 mb-2.5 sm:mb-3">
-          <div className="flex items-center gap-2 sm:gap-2.5">
+          <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
             <div className="h-9 w-9 sm:h-10 sm:w-10 p-1.5 rounded-xl bg-slate-900 flex items-center justify-center flex-shrink-0 shadow-sm">
               <Image
                 src="/logo.png"
@@ -34,7 +34,7 @@ export const GlobalDashboard: React.FC = () => {
                 style={{ filter: 'brightness(0) invert(1)' }}
               />
             </div>
-            <div>
+            <div className="min-w-0">
               <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
                 <h1 className="text-lg sm:text-2xl font-bold text-slate-900 tracking-tight leading-tight">
                   Weaving Shed Floor

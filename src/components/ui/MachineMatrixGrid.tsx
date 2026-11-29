@@ -54,12 +54,18 @@ export const MachineMatrixGrid: React.FC<MachineMatrixGridProps> = ({
   const [configuringMachine, setConfiguringMachine] = useState<LoomClientState | null>(null);
   const [activeLongStopMachine, setActiveLongStopMachine] = useState<LoomClientState | null>(null);
 
-  // Live ticking timestamp for real-time downtime stopwatch calculation (1000ms tick)
+  const hasStoppedLooms = useMemo(
+    () => Object.values(looms).some((l) => l.state === 'STOPPED'),
+    [looms],
+  );
+
+  // Live ticking timestamp for real-time downtime stopwatch calculation (1000ms tick only when stopped looms exist)
   const [currentTime, setCurrentTime] = useState<number>(() => Date.now());
   useEffect(() => {
+    if (!hasStoppedLooms) return;
     const timer = setInterval(() => setCurrentTime(Date.now()), 1000);
     return () => clearInterval(timer);
-  }, []);
+  }, [hasStoppedLooms]);
 
   // Close open modals on Escape key
   useEffect(() => {
@@ -85,7 +91,7 @@ export const MachineMatrixGrid: React.FC<MachineMatrixGridProps> = ({
 
   // Form states for Long Stop Declaration
   const [selectedReason, setSelectedReason] = useState<OperatorReasonCode>('KNT');
-  const [operatorName, setOperatorName] = useState('Akram Khan (Lead Supervisor)');
+  const [operatorName, setOperatorName] = useState('Floor Operator');
   const [stopNotes, setStopNotes] = useState('');
   const [isSubmittingStop, setIsSubmittingStop] = useState(false);
 
@@ -363,9 +369,9 @@ export const MachineMatrixGrid: React.FC<MachineMatrixGridProps> = ({
             {emptyStateCopy.description}
           </p>
 
-          <div className="bg-slate-900 text-slate-100 px-3.5 py-2.5 rounded-lg font-mono text-xs inline-flex flex-wrap items-center justify-center gap-x-2 gap-y-1 max-w-full border border-slate-700">
+          <div className="bg-slate-900 text-slate-100 px-3.5 py-2.5 rounded-lg font-mono text-xs inline-flex flex-wrap items-center justify-center gap-x-2 gap-y-1 max-w-full border border-slate-700 break-words">
             <span className="text-blue-400 font-semibold select-none">POST</span>
-            <span className="text-emerald-400 select-all">/api/ingest/v1/batch</span>
+            <span className="text-emerald-400 select-all break-all">/api/ingest/v1/batch</span>
             <span className="text-slate-400 text-[11px]">{emptyStateCopy.authHint}</span>
           </div>
 
@@ -390,7 +396,7 @@ export const MachineMatrixGrid: React.FC<MachineMatrixGridProps> = ({
         </div>
       ) : (
         /* Machine Matrix Grid */
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2 sm:gap-3 pb-8">
+        <div className="grid grid-cols-1 min-[360px]:grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2 sm:gap-3 pb-8">
           {filteredLooms.map((loom) => {
             const isRunning = loom.state === 'RUNNING';
             const isOffline = loom.state === 'OFFLINE';
@@ -401,18 +407,9 @@ export const MachineMatrixGrid: React.FC<MachineMatrixGridProps> = ({
               !isRunning && !isOffline && (loom.isLongStop || elapsedMs >= 300000);
 
             return (
-              <div
+              <article
                 key={loom.machineId}
-                role="button"
-                tabIndex={0}
-                onClick={() => onSelectLoom(loom.machineId)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    onSelectLoom(loom.machineId);
-                  }
-                }}
-                className={`text-left bg-white p-2.5 sm:p-3 rounded-xl border transition-colors duration-150 shadow-sm relative flex flex-col justify-between min-h-[156px] sm:min-h-[172px] cursor-pointer active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 group select-none ${
+                className={`text-left bg-white p-2.5 sm:p-3 rounded-xl border transition-colors duration-150 shadow-sm relative flex flex-col justify-between min-h-[156px] sm:min-h-[172px] min-w-0 select-none ${
                   isLongStop && !hasDeclaredReason
                     ? 'border-red-500 ring-2 ring-red-400/80 bg-red-50/70'
                     : isLongStop && hasDeclaredReason
@@ -424,154 +421,155 @@ export const MachineMatrixGrid: React.FC<MachineMatrixGridProps> = ({
                           : 'border-red-200 bg-red-50/30 hover:border-red-400'
                 }`}
               >
-                {/* Header: Machine Number, Serial ID, and Live Indicator */}
-                <div>
-                  <div className="flex justify-between items-start mb-0.5">
-                    <div className="flex flex-col">
-                      <span className="font-semibold text-slate-900 text-sm sm:text-base leading-tight">
-                        Loom {loom.loomNumber ?? '—'}
-                      </span>
-                      <span className="text-[11px] font-mono font-medium text-blue-700 tracking-tight">
-                        {loom.machineId}
-                      </span>
-                    </div>
-
-                    <div className="flex items-center gap-1.5">
-                      {loom.isPilotNode && (
-                        <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200">
-                          Node
+                {/* Primary Card Inspect Trigger (Non-nested semantic button) */}
+                <button
+                  type="button"
+                  onClick={() => onSelectLoom(loom.machineId)}
+                  aria-label={`Inspect Loom ${loom.loomNumber ?? 'unassigned'} (${loom.machineId})`}
+                  className="text-left w-full flex-1 flex flex-col justify-between cursor-pointer rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 group min-w-0"
+                >
+                  {/* Header: Machine Number, Serial ID, and Live Indicator */}
+                  <div className="w-full min-w-0">
+                    <div className="flex justify-between items-start mb-0.5 gap-1">
+                      <div className="flex flex-col min-w-0">
+                        <span className="font-semibold text-slate-900 text-sm sm:text-base leading-tight truncate">
+                          Loom {loom.loomNumber ?? '—'}
                         </span>
-                      )}
-                      <span
-                        className={`w-2 h-2 rounded-full flex-shrink-0 ${
-                          isRunning
-                            ? 'bg-emerald-500'
-                            : isOffline
-                              ? 'bg-slate-400'
-                              : 'bg-red-500'
-                        }`}
-                      />
+                        <span className="text-[11px] font-mono font-medium text-blue-700 tracking-tight truncate">
+                          {loom.machineId}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {loom.isPilotNode && (
+                          <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200">
+                            Node
+                          </span>
+                        )}
+                        <span
+                          className={`w-2 h-2 rounded-full flex-shrink-0 ${
+                            isRunning
+                              ? 'bg-emerald-500'
+                              : isOffline
+                                ? 'bg-slate-400'
+                                : 'bg-red-500'
+                          }`}
+                        />
+                      </div>
+                    </div>
+
+                    {/* Family & Protocol Pill */}
+                    <div className="flex items-center gap-1 mt-1 flex-wrap">
+                      <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200 truncate max-w-[96px] sm:max-w-none">
+                        {loom.family}
+                      </span>
+                      <span className="text-[10px] font-mono text-slate-500 px-1 py-0.5 rounded bg-slate-50 border border-slate-200 truncate max-w-[84px] sm:max-w-none">
+                        {loom.sources.join(', ')}
+                      </span>
                     </div>
                   </div>
 
-                  {/* Family & Protocol Pill */}
-                  <div className="flex items-center gap-1 mt-1 flex-wrap">
-                    <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 border border-slate-200 truncate max-w-[90px] sm:max-w-none">
-                      {loom.family}
-                    </span>
-                    <span className="text-[10px] font-mono text-slate-500 px-1 py-0.5 rounded bg-slate-50 border border-slate-200">
-                      {loom.sources.join(', ')}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Middle Metrics: Efficiency & State */}
-                <div className="my-1.5">
-                  <div className="flex items-baseline justify-between">
-                    <span className="text-lg sm:text-2xl font-mono font-bold text-slate-900 tracking-tight tabular-nums">
-                      {loom.efficiencyPercentage !== null
-                        ? `${loom.efficiencyPercentage.toFixed(1)}%`
-                        : '—'}
-                    </span>
-                    <span
-                      className={`text-[10px] font-medium px-1.5 py-0.5 rounded border ${
-                        isRunning
-                          ? 'bg-emerald-50 text-emerald-800 border-emerald-200/60'
+                  {/* Middle Metrics: Efficiency & State */}
+                  <div className="my-1.5 w-full min-w-0">
+                    <div className="flex items-baseline justify-between gap-1">
+                      <span className="text-lg sm:text-2xl font-mono font-bold text-slate-900 tracking-tight tabular-nums">
+                        {loom.efficiencyPercentage !== null
+                          ? `${loom.efficiencyPercentage.toFixed(1)}%`
+                          : '—'}
+                      </span>
+                      <span
+                        className={`text-[10px] font-medium px-1.5 py-0.5 rounded border shrink-0 ${
+                          isRunning
+                            ? 'bg-emerald-50 text-emerald-800 border-emerald-200/60'
+                            : isOffline
+                              ? 'bg-slate-100 text-slate-600 border-slate-200'
+                              : 'bg-red-50 text-red-800 border-red-200/60'
+                        }`}
+                      >
+                        {isRunning
+                          ? 'Running'
                           : isOffline
-                            ? 'bg-slate-100 text-slate-600 border-slate-200'
-                            : 'bg-red-50 text-red-800 border-red-200/60'
-                      }`}
-                    >
-                      {isRunning
-                        ? 'Running'
-                        : isOffline
-                          ? 'Offline'
-                          : loom.stopCategory
-                            ? `${loom.stopCategory.charAt(0) + loom.stopCategory.slice(1).toLowerCase()}`
-                            : 'Stopped'}
-                    </span>
+                            ? 'Offline'
+                            : loom.stopCategory
+                              ? `${loom.stopCategory.charAt(0) + loom.stopCategory.slice(1).toLowerCase()}`
+                              : 'Stopped'}
+                      </span>
+                    </div>
                   </div>
+                </button>
 
-                  {/* Stoppage Status & >5 Minute Long-Stop Stopwatch / Prompt */}
-                  {!isRunning && !isOffline && (
-                    <div className="mt-1 space-y-1">
-                      {isLongStop && !hasDeclaredReason ? (
-                        <>
-                          <div className="flex items-center justify-between text-[10px] font-semibold text-red-700 bg-red-100/95 border border-red-300 px-1.5 py-0.5 rounded">
-                            <span className="flex items-center gap-1">
-                              <Clock size={10} className="text-red-600" />
-                              <span>Stopped &gt;5m</span>
-                            </span>
-                            <span className="font-mono tabular-nums font-bold text-red-800">
-                              {formatDowntime(elapsedMs)}
-                            </span>
-                          </div>
+                {/* Stoppage Status & >5 Minute Long-Stop Action */}
+                {!isRunning && !isOffline && (
+                  <div className="mt-1 space-y-1 min-w-0">
+                    {isLongStop && !hasDeclaredReason ? (
+                      <>
+                        <div className="flex items-center justify-between text-[10px] font-semibold text-red-700 bg-red-100/95 border border-red-300 px-1.5 py-0.5 rounded">
+                          <span className="flex items-center gap-1">
+                            <Clock size={10} className="text-red-600" />
+                            <span>Stopped &gt;5m</span>
+                          </span>
+                          <span className="font-mono tabular-nums font-bold text-red-800">
+                            {formatDowntime(elapsedMs)}
+                          </span>
+                        </div>
 
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              openLongStopModal(loom);
-                            }}
-                            className="w-full bg-red-600 hover:bg-red-700 text-white text-[10px] font-semibold py-1.5 px-1.5 rounded-lg transition-colors flex items-center justify-center gap-1 cursor-pointer"
-                          >
-                            <AlertTriangle size={11} />
-                            <span>Assign reason (&gt;5m)</span>
-                          </button>
-                        </>
-                      ) : isLongStop && hasDeclaredReason ? (
                         <button
                           type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            openLongStopModal(loom);
-                          }}
-                          title="Click to update declared stop reason"
-                          className="w-full text-[10px] font-mono font-semibold text-amber-900 bg-amber-100/90 hover:bg-amber-200/80 border border-amber-300 px-1.5 py-1 rounded flex items-center justify-between truncate cursor-pointer transition-colors"
+                          onClick={() => openLongStopModal(loom)}
+                          className="w-full bg-red-600 hover:bg-red-700 text-white text-[10px] font-semibold py-1.5 px-1.5 min-h-[32px] rounded-lg transition-colors flex items-center justify-center gap-1 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
                         >
-                          <div className="flex items-center gap-1 truncate">
-                            <CheckCircle2 size={10} className="text-amber-700 flex-shrink-0" />
+                          <AlertTriangle size={11} />
+                          <span>Assign reason (&gt;5m)</span>
+                        </button>
+                      </>
+                    ) : isLongStop && hasDeclaredReason ? (
+                      <button
+                        type="button"
+                        onClick={() => openLongStopModal(loom)}
+                        title="Click to update declared stop reason"
+                        className="w-full text-[10px] font-mono font-semibold text-amber-900 bg-amber-100/90 hover:bg-amber-200/80 border border-amber-300 px-1.5 py-1 min-h-[32px] rounded flex items-center justify-between overflow-hidden cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600"
+                      >
+                        <span className="flex items-center gap-1 min-w-0">
+                          <CheckCircle2 size={10} className="text-amber-700 flex-shrink-0" />
+                          <span className="truncate">
+                            [{loom.operatorReasonCode}]{' '}
+                            {OPERATOR_REASON_LABELS[loom.operatorReasonCode!]}
+                          </span>
+                        </span>
+                        <span className="tabular-nums font-semibold text-amber-800 ml-1 flex-shrink-0">
+                          ({formatDowntime(elapsedMs)})
+                        </span>
+                      </button>
+                    ) : (
+                      <div className="space-y-1">
+                        <div className="flex items-center justify-between text-[10px] font-medium text-red-800 bg-red-100/80 border border-red-200 px-1.5 py-0.5 rounded">
+                          <div className="flex items-center gap-1 min-w-0">
+                            <AlertTriangle size={10} className="flex-shrink-0 text-red-600" />
                             <span className="truncate">
-                              [{loom.operatorReasonCode}]{' '}
-                              {OPERATOR_REASON_LABELS[loom.operatorReasonCode!]}
+                              {formatStopCategoryLabel(loom.stopCategory)}
                             </span>
                           </div>
-                          <span className="tabular-nums font-semibold text-amber-800 ml-1 flex-shrink-0">
-                            ({formatDowntime(elapsedMs)})
+                          <span className="font-mono tabular-nums text-[10px] font-semibold text-red-700 ml-1 flex-shrink-0 flex items-center gap-0.5">
+                            <Clock size={9} /> {formatDowntime(elapsedMs)}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => openLongStopModal(loom)}
+                          className="w-full text-[10px] font-medium py-1 px-1.5 min-h-[30px] rounded bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 flex items-center justify-center gap-1 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                        >
+                          <Tag size={10} />
+                          <span className="truncate">
+                            {hasDeclaredReason ? `Reason: [${loom.operatorReasonCode}]` : 'Assign reason'}
                           </span>
                         </button>
-                      ) : (
-                        <div className="space-y-1">
-                          <div className="flex items-center justify-between text-[10px] font-medium text-red-800 bg-red-100/80 border border-red-200 px-1.5 py-0.5 rounded">
-                            <div className="flex items-center gap-1 truncate">
-                              <AlertTriangle size={10} className="flex-shrink-0 text-red-600" />
-                              <span className="truncate">
-                                {formatStopCategoryLabel(loom.stopCategory)}
-                              </span>
-                            </div>
-                            <span className="font-mono tabular-nums text-[10px] font-semibold text-red-700 ml-1 flex-shrink-0 flex items-center gap-0.5">
-                              <Clock size={9} /> {formatDowntime(elapsedMs)}
-                            </span>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              openLongStopModal(loom);
-                            }}
-                            className="w-full text-[10px] font-medium py-0.5 px-1 rounded bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 flex items-center justify-center gap-1 cursor-pointer transition-colors"
-                          >
-                            <Tag size={10} />
-                            <span>{hasDeclaredReason ? `Reason: [${loom.operatorReasonCode}]` : 'Assign reason'}</span>
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </div>
+                      </div>
+                    )}
+                  </div>
+                )}
 
-                {/* Footer: Live RPM, Configure & Inspect Indicator */}
-                <div className="pt-1.5 border-t border-slate-100 flex justify-between items-center text-xs">
+                {/* Footer: Live RPM, Configure & Inspect */}
+                <div className="pt-1.5 mt-1 border-t border-slate-100 flex justify-between items-center text-xs gap-1">
                   <div className="font-mono tabular-nums text-slate-700 font-semibold">
                     <span className={isRunning ? 'text-slate-900 font-bold' : 'text-slate-400'}>
                       {loom.rpm}
@@ -579,27 +577,28 @@ export const MachineMatrixGrid: React.FC<MachineMatrixGridProps> = ({
                     <span className="text-[10px] font-normal text-slate-400 ml-0.5">RPM</span>
                   </div>
 
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex items-center gap-1">
                     {onConfigureLoom && (
                       <button
                         type="button"
                         aria-label={`Configure ${loom.machineId}`}
                         title="Configure loom parameters"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          openConfigureModal(loom);
-                        }}
-                        className="p-1 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+                        onClick={() => openConfigureModal(loom)}
+                        className="p-1.5 min-h-[32px] min-w-[32px] flex items-center justify-center rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
                       >
                         <Settings size={13} />
                       </button>
                     )}
-                    <div className="text-[11px] font-medium text-slate-500 group-hover:text-slate-900 transition-colors">
-                      <span>Inspect</span>
-                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onSelectLoom(loom.machineId)}
+                      className="text-[11px] font-medium text-slate-500 hover:text-slate-900 px-1 py-1 min-h-[32px] flex items-center cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 rounded"
+                    >
+                      Inspect
+                    </button>
                   </div>
                 </div>
-              </div>
+              </article>
             );
           })}
         </div>
@@ -656,7 +655,7 @@ export const MachineMatrixGrid: React.FC<MachineMatrixGridProps> = ({
                 <label className="block text-xs font-medium text-slate-700 mb-1.5">
                   Select reason code
                 </label>
-                <div className="grid grid-cols-2 gap-1.5 sm:gap-2 text-xs">
+                <div className="grid grid-cols-1 min-[380px]:grid-cols-2 gap-1.5 sm:gap-2 text-xs">
                   {(['ART', 'KNT', 'ELE', 'MEC', 'BST', 'DOF', 'OLS'] as OperatorReasonCode[]).map(
                     (code) => (
                       <button
