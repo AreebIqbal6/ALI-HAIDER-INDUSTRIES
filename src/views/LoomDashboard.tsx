@@ -1,5 +1,5 @@
 "use client";
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { useTelemetry } from '../contexts/TelemetryContext';
 import {
   ArrowLeft,
@@ -7,29 +7,26 @@ import {
   Cpu,
   AlertCircle,
   CheckCircle2,
-  Clock,
+  LineChart,
+  Wrench,
   Tag,
   Zap,
 } from 'lucide-react';
 import { HardwarePinInspector } from '../components/omniplus/HardwarePinInspector';
+import { TrendsPanel } from '../components/trends/TrendsPanel';
+import { StopHistory } from '../components/trends/StopHistory';
+import { MaintenancePanel } from '../components/maintenance/MaintenancePanel';
 import { OPERATOR_REASON_LABELS } from '../types';
 
-type Tab = 'subsystems' | 'hardware' | 'logs';
+type Tab = 'subsystems' | 'hardware' | 'trends' | 'logs' | 'maintenance';
 
 export const LoomDashboard: React.FC = () => {
-  const { looms, selectedMachineId, setSelectedMachineId, shiftKpis } = useTelemetry();
+  const { looms, selectedMachineId, setSelectedMachineId } = useTelemetry();
 
   const [activeTab, setActiveTab] = useState<Tab>('subsystems');
-  const [currentTime, setCurrentTime] = useState<number>(() => Date.now());
 
   const loom = selectedMachineId !== 'GLOBAL' ? looms[selectedMachineId] : null;
   const isStopped = Boolean(loom && loom.state === 'STOPPED');
-
-  useEffect(() => {
-    if (!isStopped) return;
-    const timer = setInterval(() => setCurrentTime(Date.now()), 1000);
-    return () => clearInterval(timer);
-  }, [isStopped]);
 
   if (!loom) {
     return (
@@ -65,11 +62,6 @@ export const LoomDashboard: React.FC = () => {
         return isStopped ? 'Unclassified stoppage' : 'Machine operating normally';
     }
   };
-
-  const sinceMs = loom.since ? new Date(loom.since).getTime() : Number.NaN;
-  const elapsedStopMs = Number.isNaN(sinceMs) ? 0 : Math.max(0, currentTime - sinceMs);
-  const elapsedMins = Math.floor(elapsedStopMs / 60000);
-  const elapsedSecs = Math.floor((elapsedStopMs % 60000) / 1000);
 
   const formatKarachiTime = (iso?: string | null) => {
     if (!iso) return '—';
@@ -183,7 +175,31 @@ export const LoomDashboard: React.FC = () => {
           }`}
         >
           <List size={14} />
-          <span>Shift Stoppage Log</span>
+          <span>Stop History</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('trends')}
+          className={`flex items-center gap-1.5 py-2 min-h-[40px] px-3 rounded-lg text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+            activeTab === 'trends'
+              ? 'bg-slate-900 text-white shadow-sm'
+              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+          }`}
+        >
+          <LineChart size={14} />
+          <span>Trends</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('maintenance')}
+          className={`flex items-center gap-1.5 py-2 min-h-[40px] px-3 rounded-lg text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+            activeTab === 'maintenance'
+              ? 'bg-slate-900 text-white shadow-sm'
+              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+          }`}
+        >
+          <Wrench size={14} />
+          <span>Maintenance</span>
         </button>
       </div>
 
@@ -279,61 +295,21 @@ export const LoomDashboard: React.FC = () => {
           </div>
         )}
 
-        {activeTab === 'logs' && (
-          <div className="max-w-5xl mx-auto bg-white rounded-xl border border-slate-200/90 p-3.5 sm:p-5 shadow-sm">
-            <div className="flex flex-wrap items-center justify-between gap-1.5 mb-3">
-              <h2 className="text-xs sm:text-sm font-semibold text-slate-800 flex items-center gap-1.5">
-                <Clock size={15} className="text-slate-500" />
-                <span>Shift stoppage log ({loom.machineId})</span>
-              </h2>
-              <span className="text-[11px] font-mono text-slate-500">{shiftKpis.shift.name}</span>
-            </div>
+        {activeTab === 'trends' && (
+          <div className="max-w-5xl mx-auto">
+            <TrendsPanel machineId={loom.machineId} />
+          </div>
+        )}
 
-            <div className="overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden -mx-3.5 sm:mx-0 px-3.5 sm:px-0">
-              <table className="w-full text-left text-xs min-w-[500px]">
-                <thead className="bg-slate-50 text-slate-600 font-medium text-[11px] border-b border-slate-200">
-                  <tr>
-                    <th className="py-2 px-2.5">Time</th>
-                    <th className="py-2 px-2.5">Category</th>
-                    <th className="py-2 px-2.5">Duration</th>
-                    <th className="py-2 px-2.5">Reason code</th>
-                    <th className="py-2 px-2.5">Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 font-medium">
-                  {isStopped ? (
-                    <tr className="bg-red-50/60 font-semibold">
-                      <td className="py-2.5 px-2.5 font-mono text-red-700 whitespace-nowrap">
-                        {formatKarachiTime(loom.since)}
-                      </td>
-                      <td className="py-2.5 px-2.5 font-semibold text-red-600">
-                        {loom.stopCategory || 'Unclassified'} (Active)
-                      </td>
-                      <td className="py-2.5 px-2.5 font-mono text-red-700 font-semibold tabular-nums">
-                        {elapsedMins}m {elapsedSecs < 10 ? '0' : ''}
-                        {elapsedSecs}s
-                      </td>
-                      <td className="py-2.5 px-2.5 font-mono text-slate-800">
-                        {loom.operatorReasonCode ? (
-                          `[${loom.operatorReasonCode}] ${OPERATOR_REASON_LABELS[loom.operatorReasonCode]}`
-                        ) : (
-                          <span className="text-amber-600 font-semibold">Pending</span>
-                        )}
-                      </td>
-                      <td className="py-2.5 px-2.5 text-red-700 font-semibold">Active stoppage</td>
-                    </tr>
-                  ) : (
-                    <tr>
-                      <td colSpan={5} className="py-4 text-center text-slate-500 font-medium text-xs">
-                        {isOffline
-                          ? 'Machine is currently offline.'
-                          : `Machine running with continuous production during active shift (${shiftKpis.shift.name}).`}
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
+        {activeTab === 'logs' && (
+          <div className="max-w-5xl mx-auto">
+            <StopHistory machineId={loom.machineId} />
+          </div>
+        )}
+
+        {activeTab === 'maintenance' && (
+          <div className="max-w-5xl mx-auto">
+            <MaintenancePanel machineId={loom.machineId} />
           </div>
         )}
       </div>

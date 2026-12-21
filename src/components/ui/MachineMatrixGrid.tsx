@@ -19,6 +19,8 @@ import {
 
 interface MachineMatrixGridProps {
   looms: Record<string, LoomClientState>;
+  /** Show only this shed line. */
+  lineFilter?: number | null;
   systemStatus?: SystemStatusMode;
   onSelectLoom: (machineId: string) => void;
   onConfigureLoom?: (
@@ -26,6 +28,7 @@ interface MachineMatrixGridProps {
     updates: {
       newMachineId?: string;
       loomNumber?: number;
+      lineNumber?: number | null;
       family?: string;
       articleName?: string;
       setRpm?: number;
@@ -45,6 +48,7 @@ type FilterState = 'ALL' | 'RUNNING' | 'STOPPED' | 'LONG_STOP';
 
 export const MachineMatrixGrid: React.FC<MachineMatrixGridProps> = ({
   looms,
+  lineFilter = null,
   systemStatus = 'LOCAL_LAN',
   onSelectLoom,
   onConfigureLoom,
@@ -83,6 +87,7 @@ export const MachineMatrixGrid: React.FC<MachineMatrixGridProps> = ({
 
   // Form states for Configure Loom Modal
   const [configLoomNumber, setConfigLoomNumber] = useState<string>('1');
+  const [configLineNumber, setConfigLineNumber] = useState<string>('');
   const [configSerialNumber, setConfigSerialNumber] = useState<string>('');
   const [configFamily, setConfigFamily] = useState<string>('OmniPlus 800');
   const [configArticle, setConfigArticle] = useState<string>('Standard Weave');
@@ -107,6 +112,7 @@ export const MachineMatrixGrid: React.FC<MachineMatrixGridProps> = ({
 
   const openConfigureModal = (loom: LoomClientState) => {
     setConfigLoomNumber(loom.loomNumber !== null ? String(loom.loomNumber) : '');
+    setConfigLineNumber(loom.lineNumber !== null ? String(loom.lineNumber) : '');
     setConfigSerialNumber(loom.machineId);
     setConfigFamily(
       loom.family && loom.family !== 'Unassigned Model' ? loom.family : 'OmniPlus 800',
@@ -127,8 +133,10 @@ export const MachineMatrixGrid: React.FC<MachineMatrixGridProps> = ({
   };
 
   const rawLoomList = useMemo(() => {
-    return Object.values(looms).sort((a, b) => (a.loomNumber ?? 999) - (b.loomNumber ?? 999));
-  }, [looms]);
+    return Object.values(looms)
+      .filter((l) => lineFilter === null || l.lineNumber === lineFilter)
+      .sort((a, b) => (a.loomNumber ?? 999) - (b.loomNumber ?? 999));
+  }, [looms, lineFilter]);
 
   const runningCount = rawLoomList.filter((l) => l.state === 'RUNNING').length;
   const stoppedCount = rawLoomList.filter((l) => l.state === 'STOPPED').length;
@@ -216,6 +224,11 @@ export const MachineMatrixGrid: React.FC<MachineMatrixGridProps> = ({
       setConfigError('Loom number must be a whole number >= 1.');
       return;
     }
+    const parsedLine = configLineNumber.trim() ? Number(configLineNumber) : null;
+    if (parsedLine !== null && (!Number.isInteger(parsedLine) || parsedLine < 1 || parsedLine > 99)) {
+      setConfigError('Line number must be a whole number from 1 to 99.');
+      return;
+    }
     if (!Number.isFinite(parsedRpm) || parsedRpm < 1 || parsedRpm > 2000) {
       setConfigError('Setpoint RPM must be between 1 and 2000.');
       return;
@@ -237,6 +250,7 @@ export const MachineMatrixGrid: React.FC<MachineMatrixGridProps> = ({
       const ok = await onConfigureLoom(configuringMachine.machineId, {
         newMachineId: trimmedSerial !== configuringMachine.machineId ? trimmedSerial : undefined,
         loomNumber: parsedNumber,
+        lineNumber: parsedLine !== configuringMachine.lineNumber ? parsedLine : undefined,
         family: configFamily.trim() || undefined,
         articleName: configArticle.trim() || undefined,
         setRpm: parsedRpm,
@@ -820,7 +834,25 @@ export const MachineMatrixGrid: React.FC<MachineMatrixGridProps> = ({
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-[1fr_1fr_2fr] gap-2">
+                <div>
+                  <label
+                    htmlFor="config-loom-line"
+                    className="block text-xs font-medium text-slate-700 mb-1"
+                  >
+                    Line
+                  </label>
+                  <input
+                    id="config-loom-line"
+                    type="number"
+                    min={1}
+                    max={99}
+                    placeholder="None"
+                    value={configLineNumber}
+                    onChange={(e) => setConfigLineNumber(e.target.value)}
+                    className="w-full bg-slate-50 border border-slate-300 rounded-lg p-2 text-xs font-mono font-semibold min-h-[40px] text-slate-900"
+                  />
+                </div>
                 <div>
                   <label
                     htmlFor="config-loom-number"

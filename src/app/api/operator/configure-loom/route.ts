@@ -14,6 +14,7 @@ const ConfigureLoomSchema = z
     machineId: z.string().trim().min(1).max(50),
     newMachineId: z.string().trim().regex(/^[A-Za-z0-9:_-]{2,50}$/).optional(),
     loomNumber: z.number().int().positive().max(9999).optional(),
+    lineNumber: z.number().int().min(1).max(99).nullable().optional(),
     family: z.string().trim().min(1).max(50).optional(),
     articleName: z.string().trim().min(1).max(100).optional(),
     setRpm: z.number().positive().max(2000).optional(),
@@ -51,20 +52,24 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const { machineId, newMachineId, loomNumber, family, articleName, setRpm, weftDensity } = result.data;
+    const { machineId, newMachineId, loomNumber, lineNumber, family, articleName, setRpm, weftDensity } = result.data;
     const beforeLocal = getLocalStoreSnapshot().looms.find((l) => l.machine_id === machineId) || null;
 
     const supabase = getServiceSupabase();
     if (supabase) {
+      const columns = `machine_id, loom_number, family, article_name, set_rpm, weft_density_picks_per_cm${
+        lineNumber !== undefined ? ', line_number' : ''
+      }`;
       const { data: beforeDb } = await supabase
         .from('looms')
-        .select('machine_id, loom_number, family, article_name, set_rpm, weft_density_picks_per_cm')
+        .select(columns as '*')
         .eq('machine_id', machineId)
         .maybeSingle();
 
-      const updates: Record<string, string | number> = {};
+      const updates: Record<string, string | number | null> = {};
       if (newMachineId && newMachineId !== machineId) updates.machine_id = newMachineId;
       if (loomNumber !== undefined) updates.loom_number = loomNumber;
+      if (lineNumber !== undefined) updates.line_number = lineNumber;
       if (family) updates.family = family;
       if (articleName) updates.article_name = articleName;
       if (setRpm) updates.set_rpm = setRpm;
@@ -76,7 +81,7 @@ export async function POST(req: NextRequest) {
               .from('looms')
               .update(updates)
               .eq('machine_id', machineId)
-              .select('machine_id, loom_number, family, article_name, set_rpm, weft_density_picks_per_cm')
+              .select(columns as '*')
               .maybeSingle()
           : { data: beforeDb, error: null };
 
@@ -102,7 +107,7 @@ export async function POST(req: NextRequest) {
       // Keep localStore aligned if device also reported on LAN
       if (beforeLocal) {
         try {
-          configureLoom({ machineId, newMachineId, loomNumber, family, articleName, setRpm, weftDensity });
+          configureLoom({ machineId, newMachineId, loomNumber, lineNumber, family, articleName, setRpm, weftDensity });
         } catch {
           // Ignore local mirror conflict if DB succeeded
         }
@@ -135,6 +140,7 @@ export async function POST(req: NextRequest) {
       machineId,
       newMachineId,
       loomNumber,
+      lineNumber,
       family,
       articleName,
       setRpm,
@@ -158,6 +164,7 @@ export async function POST(req: NextRequest) {
         ? {
             machine_id: beforeLocal.machine_id,
             loom_number: beforeLocal.loom_number,
+            line_number: beforeLocal.line_number ?? null,
             family: beforeLocal.family,
             article_name: beforeLocal.article_name,
             set_rpm: beforeLocal.set_rpm,
@@ -167,6 +174,7 @@ export async function POST(req: NextRequest) {
       afterState: {
         machine_id: updatedLocal.machine_id,
         loom_number: updatedLocal.loom_number,
+        line_number: updatedLocal.line_number ?? null,
         family: updatedLocal.family,
         article_name: updatedLocal.article_name,
         set_rpm: updatedLocal.set_rpm,

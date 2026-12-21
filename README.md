@@ -63,7 +63,7 @@ flowchart LR
 
 | Path | Description |
 | :--- | :--- |
-| [`src/app/`](src/app/) | Next.js 16 App Router pages (`/`, `/analytics`), metadata routes (`robots.ts`, `manifest.ts`), error boundaries, and API handlers (`/api/ingest/v1/batch`, `/api/live/state`, `/api/operator/*`). |
+| [`src/app/`](src/app/) | Next.js 16 App Router pages (`/`, `/analytics`, `/maintenance`), metadata routes (`robots.ts`, `manifest.ts`), error boundaries, and API handlers (`/api/ingest/v1/batch`, `/api/live/state`, `/api/operator/*`). |
 | [`src/contexts/TelemetryContext.tsx`](src/contexts/TelemetryContext.tsx) | Dual-mode telemetry state provider (`CLOUD_LIVE` Supabase Realtime + paginated counters, and `LOCAL_LAN` polling fallback). |
 | [`src/views/`](src/views/) & [`src/components/`](src/components/) | Industrial SCADA dashboard views, `MachineMatrixGrid`, `KpiCard`, `Header`, and `HardwarePinInspector`. |
 | [`src/lib/contract/`](src/lib/contract/) | Data Contract v1 Zod schemas, UUIDv7 validator/generator, and 5-minute clock-skew guard. |
@@ -84,6 +84,8 @@ Apply these migrations in order in the Supabase **SQL Editor** (all are idempote
 1. [`supabase/migrations/001_initial_schema.sql`](supabase/migrations/001_initial_schema.sql) — core tables (`looms`, `loom_live_state`, `loom_minute_counters`, `loom_events`, `downtime_logs`, `long_stop_declarations`, `gateway_health`).
 2. [`supabase/migrations/006_contract_v1.sql`](supabase/migrations/006_contract_v1.sql) — `devices` (token hash registry), `device_health`, monotonic ordering columns, `ingest_message(jsonb, timestamptz)`, and `provision_device(...)`.
 3. [`supabase/migrations/007_rls_security_hardening.sql`](supabase/migrations/007_rls_security_hardening.sql) — enforces `service_role`-only write RLS policies across all 7 tables, adds shift/downtime indexes, and ensures `supabase_realtime` publication membership.
+4. `008_enterprise_scada_hardening.sql`, then `009_security_lockdown.sql` — weavers, audit log, replay ledger, and sign-in required for reads.
+5. [`supabase/migrations/010_trends_maintenance_lines.sql`](supabase/migrations/010_trends_maintenance_lines.sql) — shed line per loom, hourly rollup for trend graphs and running hours, maintenance plans and service records. Apply it **before** deploying the matching app version.
 
 > **Note:** `002_downtime_trigger.sql` and `005_factory_state_rpc.sql` reference older table shapes and should **not** be applied.
 

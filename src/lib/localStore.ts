@@ -4,12 +4,14 @@
 
 import fs from 'fs';
 import path from 'path';
+import { clearHistory, recordHistory, renameHistoryMachine, setOpenStopReason } from './localHistory';
 
 export interface StoredLoom {
   id: string;
   machine_id: string;
   device_id: string;
   loom_number: number | null;
+  line_number?: number | null;
   family: string;
   year_recorded?: string;
   article_name: string;
@@ -385,6 +387,7 @@ export function updateLoomTelemetry(params: {
   const deltaMs = prevTickMs ? Math.max(0, Math.min(60_000, serverNowMs - prevTickMs)) : 0;
 
   let live = store.liveStates.get(resolvedMachineId);
+  const isFirstFrame = !live;
   const prevPicks = live?.total_picks || 0;
   const picksDelta = Math.max(0, params.picksDelta || 0);
   const newPicks =
@@ -484,6 +487,17 @@ export function updateLoomTelemetry(params: {
 
   store.liveStates.set(resolvedMachineId, live);
 
+  recordHistory({
+    machineId: resolvedMachineId,
+    nowMs: serverNowMs,
+    state: params.state,
+    category: params.stopCategory,
+    since: live.since,
+    elapsedMs: deltaMs,
+    picksDelta: isFirstFrame ? picksDelta : newPicks - prevPicks,
+    rpm: live.rpm,
+  });
+
   if (params.seq !== undefined) {
     const seqKey = `${params.deviceId}:${params.bootId ?? 0}`;
     store.deviceSeqMap.set(seqKey, params.seq);
@@ -506,6 +520,7 @@ export function configureLoom(params: {
   machineId: string;
   newMachineId?: string;
   loomNumber?: number | null;
+  lineNumber?: number | null;
   family?: string;
   articleName?: string;
   setRpm?: number;
@@ -528,10 +543,12 @@ export function configureLoom(params: {
       live.machine_id = params.newMachineId;
       store.liveStates.set(params.newMachineId, live);
     }
+    renameHistoryMachine(params.machineId, params.newMachineId);
   }
 
   const targetId = loom.machine_id;
   if (params.loomNumber !== undefined) loom.loom_number = params.loomNumber;
+  if (params.lineNumber !== undefined) loom.line_number = params.lineNumber;
   if (params.family) loom.family = params.family;
   if (params.articleName) loom.article_name = params.articleName;
   if (params.setRpm) loom.set_rpm = params.setRpm;
@@ -563,6 +580,7 @@ export function assignStopReason(params: {
   state.updated_at = new Date().toISOString();
 
   store.liveStates.set(params.machineId, state);
+  setOpenStopReason(params.machineId, params.reasonCode, state.operator_note, state.declared_by);
   persistToDisk();
   return true;
 }
@@ -731,6 +749,7 @@ export function clearTestLoom(machineIdOrDeviceId: string): boolean {
       store.looms.delete(mId);
       store.liveStates.delete(mId);
       store.lastTickServerMs.delete(mId);
+      clearHistory(mId);
       persistToDisk();
       return true;
     }
@@ -751,6 +770,7 @@ export function clearAllLooms(): void {
   store.auditLogs = [];
   store.weaverAssignments.clear();
   store.weavers.clear();
+  clearHistory();
   try {
     if (fs.existsSync(DATA_FILE)) {
       fs.unlinkSync(DATA_FILE);

@@ -204,6 +204,8 @@ export interface LoomClientState {
   machineId: string;
   deviceId?: string;
   loomNumber: number | null;
+  /** Row of looms on the shed floor, set by the supervisor. */
+  lineNumber: number | null;
   family: string;
   sources: string[];
   setRpm: number;
@@ -309,6 +311,7 @@ export interface TelemetryContextType {
     updates: {
       newMachineId?: string;
       loomNumber?: number;
+      lineNumber?: number | null;
       family?: string;
       articleName?: string;
       setRpm?: number;
