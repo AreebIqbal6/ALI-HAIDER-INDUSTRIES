@@ -127,8 +127,17 @@ export function createBatchHandler(deps: BatchHandlerDeps) {
 
     const receivedAt = now();
     const results: BatchResult[] = [];
+    const formerIds = new Map<string, boolean>();
+    /** After a rename in the app the logger still sends the old serial: file it under the new one. */
+    const withCurrentMachineId = async (raw: unknown): Promise<unknown> => {
+      const sent = raw && typeof raw === 'object' ? (raw as { machineId?: unknown }).machineId : undefined;
+      if (typeof sent !== 'string' || sent.length > 64 || sent === device.machineId) return raw;
+      if (!formerIds.has(sent)) formerIds.set(sent, await store.isFormerMachineId(device.machineId, sent));
+      return formerIds.get(sent) ? { ...(raw as object), machineId: device.machineId } : raw;
+    };
     try {
-      for (const raw of shell.data.envelopes) {
+      for (const sentEnvelope of shell.data.envelopes) {
+        const raw = await withCurrentMachineId(sentEnvelope);
         const v = validateEnvelope(raw, device);
         if (!v.ok) {
           results.push({ msgId: v.msgId, status: 'rejected', reason: v.reason });

@@ -92,6 +92,12 @@ export async function POST(req: NextRequest) {
             { status: 409 },
           );
         }
+        if (dbErr.code === '23503' && updates.machine_id) {
+          return NextResponse.json(
+            { success: false, error: 'Database update needed: apply migration 011_loom_rename.sql' },
+            { status: 503 },
+          );
+        }
         return NextResponse.json(
           { success: false, error: 'Failed to configure loom in database' },
           { status: 502 },

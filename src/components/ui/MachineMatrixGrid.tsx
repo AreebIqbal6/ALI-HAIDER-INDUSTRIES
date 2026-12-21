@@ -6,6 +6,7 @@ import {
   OPERATOR_REASON_LABELS,
   SystemStatusMode,
 } from '../../types';
+import { apiRequest } from '@/lib/apiClient';
 import {
   AlertTriangle,
   Clock,
@@ -257,15 +258,20 @@ export const MachineMatrixGrid: React.FC<MachineMatrixGridProps> = ({
         weftDensity: parsedDensity,
       });
       if (ok && configWeaverName.trim()) {
-        await fetch('/api/operator/weavers', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
+        try {
+          await apiRequest('/api/operator/weavers', {
             machineId: trimmedSerial,
             weaverName: configWeaverName.trim(),
             shiftType: configWeaverShift,
-          }),
-        });
+          });
+        } catch (err: unknown) {
+          // The loom itself is saved: keep the form open (under its new serial) so the weaver can be retried.
+          setConfiguringMachine({ ...configuringMachine, machineId: trimmedSerial, lineNumber: parsedLine });
+          setConfigError(
+            `Loom saved, but the weaver was not assigned: ${err instanceof Error ? err.message : 'request failed'}`,
+          );
+          return;
+        }
       }
       if (ok) {
         setConfiguringMachine(null);

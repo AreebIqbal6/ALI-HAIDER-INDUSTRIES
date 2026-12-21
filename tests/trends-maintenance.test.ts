@@ -7,7 +7,14 @@ import { POST as postMaintenance } from '@/app/api/operator/maintenance/route';
 import { POST as configureLoom } from '@/app/api/operator/configure-loom/route';
 import { summariseLines } from '@/components/LineEfficiencyStrip';
 import { trendBuckets } from '@/lib/history';
-import { assignStopReason, clearAllLooms, updateLoomTelemetry } from '@/lib/localStore';
+import {
+  assignStopReason,
+  assignWeaverToLoom,
+  clearAllLooms,
+  getWeaverState,
+  updateLoomTelemetry,
+  upsertWeaver,
+} from '@/lib/localStore';
 import { describeRemaining, evaluatePlan } from '@/lib/maintenance';
 import type { LoomClientState } from '@/types';
 import type { MaintenanceResponse, StopsResponse, TrendResponse } from '@/types/history';
@@ -92,6 +99,27 @@ describe('trends, stop history, lines and maintenance (LAN mode)', () => {
     expect((await configureLoom(post('/api/operator/configure-loom', { machineId: 'PIC-2', lineNumber: 0 }))).status).toBe(400);
     const line = (await (await getTrend(get('/api/history/trend?line=3'))).json()) as TrendResponse;
     expect(line.points.at(-1)!.picks).toBe(900);
+  });
+
+  it('keeps history, maintenance and weaver when a loom gets its real serial', async () => {
+    const t = play('PIC-1', T0, [run, run, stop('WARP')]);
+    const weaver = upsertWeaver({ fullName: 'Tariq', employeeCode: 'T1' });
+    assignWeaverToLoom({ machineId: 'PIC-1', weaverId: weaver.id, shiftType: 'SHIFT_A' });
+    await postMaintenance(
+      post('/api/operator/maintenance', {
+        action: 'savePlan', machineIds: ['PIC-1'], taskName: 'Oil change', intervalRunHours: 10,
+        intervalDays: null, lastDoneAt: new Date(t).toISOString(),
+      }),
+    );
+    const res = await configureLoom(post('/api/operator/configure-loom', { machineId: 'PIC-1', newMachineId: 'PIC-9' }));
+    expect(res.status).toBe(200);
+    const trend = (await (await getTrend(get('/api/history/trend?machineId=PIC-9'))).json()) as TrendResponse;
+    expect(trend.points.at(-1)!.picks).toBe(600);
+    const stops = (await (await getStops(get('/api/history/stops?machineId=PIC-9'))).json()) as StopsResponse;
+    expect(stops.stops).toHaveLength(1);
+    const plans = ((await (await getMaintenance(get('/api/maintenance?machineId=PIC-9'))).json()) as MaintenanceResponse).plans;
+    expect(plans).toHaveLength(1);
+    expect(getWeaverState().assignments).toMatchObject([{ machineId: 'PIC-9', weaverName: 'Tariq' }]);
   });
 
   it('weights line efficiency by time and leaves out looms without a line', () => {

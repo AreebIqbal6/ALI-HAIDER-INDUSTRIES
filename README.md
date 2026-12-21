@@ -86,6 +86,7 @@ Apply these migrations in order in the Supabase **SQL Editor** (all are idempote
 3. [`supabase/migrations/007_rls_security_hardening.sql`](supabase/migrations/007_rls_security_hardening.sql) — enforces `service_role`-only write RLS policies across all 7 tables, adds shift/downtime indexes, and ensures `supabase_realtime` publication membership.
 4. `008_enterprise_scada_hardening.sql`, then `009_security_lockdown.sql` — weavers, audit log, replay ledger, and sign-in required for reads.
 5. [`supabase/migrations/010_trends_maintenance_lines.sql`](supabase/migrations/010_trends_maintenance_lines.sql) — shed line per loom, hourly rollup for trend graphs and running hours, maintenance plans and service records. Apply it **before** deploying the matching app version.
+6. [`supabase/migrations/011_loom_rename.sql`](supabase/migrations/011_loom_rename.sql) — lets a loom's serial number be changed after it has data; loggers still sending the old serial stay accepted.
 
 > **Note:** `002_downtime_trigger.sql` and `005_factory_state_rpc.sql` reference older table shapes and should **not** be applied.
 

@@ -544,6 +544,12 @@ export function configureLoom(params: {
       store.liveStates.set(params.newMachineId, live);
     }
     renameHistoryMachine(params.machineId, params.newMachineId);
+    for (const [oldKey, a] of [...store.weaverAssignments]) {
+      if (a.machineId !== params.machineId) continue;
+      store.weaverAssignments.delete(oldKey);
+      a.machineId = params.newMachineId;
+      store.weaverAssignments.set(`${a.machineId}:${a.shiftType}`, a);
+    }
   }
 
   const targetId = loom.machine_id;
