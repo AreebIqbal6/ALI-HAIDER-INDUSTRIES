@@ -81,6 +81,43 @@ describe('loom renamed in the app while the logger still sends the old serial', 
   });
 });
 
+describe('batch speed', () => {
+  it('writes the messages of a batch in parallel and still answers in input order', async () => {
+    const delays = [30, 5, 20, 1];
+    let running = 0;
+    let maxRunning = 0;
+    store.ingestMessage = async (env: StoredEnvelope) => {
+      running++;
+      maxRunning = Math.max(maxRunning, running);
+      const i = store.calls.push(env) - 1;
+      await new Promise((r) => setTimeout(r, delays[i]));
+      running--;
+      return 'stored' as StoreStatus;
+    };
+    const body = load('batch_request.json');
+    const json = await (await handle(req(body))).json();
+    expect(json.results.map((r: { msgId: string }) => r.msgId)).toEqual(
+      body.envelopes.map((e: { msgId: string }) => e.msgId),
+    );
+    expect(maxRunning).toBeGreaterThan(1);
+  });
+
+  it('never runs more than the limit at once', async () => {
+    const { mapWithConcurrency } = await import('@/lib/ingest/handler');
+    let running = 0;
+    let maxRunning = 0;
+    const out = await mapWithConcurrency(Array.from({ length: 25 }, (_, i) => i), 4, async (n) => {
+      running++;
+      maxRunning = Math.max(maxRunning, running);
+      await new Promise((r) => setTimeout(r, 2));
+      running--;
+      return n * 2;
+    });
+    expect(maxRunning).toBe(4);
+    expect(out).toEqual(Array.from({ length: 25 }, (_, i) => i * 2));
+  });
+});
+
 describe('authentication', () => {
   it('401 without Authorization header', async () => {
     expect((await handle(req(load('batch_request.json'), {}))).status).toBe(401);
