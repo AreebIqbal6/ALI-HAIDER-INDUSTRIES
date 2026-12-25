@@ -1,9 +1,10 @@
 "use client";
-import React from 'react';
+import React, { useState } from 'react';
 import Image from 'next/image';
 import { useTelemetry } from '../contexts/TelemetryContext';
 import { KpiCard } from '../components/ui/KpiCard';
 import { MachineMatrixGrid } from '../components/ui/MachineMatrixGrid';
+import { LineEfficiencyStrip } from '../components/LineEfficiencyStrip';
 
 export const GlobalDashboard: React.FC = () => {
   const {
@@ -15,6 +16,7 @@ export const GlobalDashboard: React.FC = () => {
     systemStatus,
   } = useTelemetry();
 
+  const [lineFilter, setLineFilter] = useState<number | null>(null);
   const totalLooms = Object.keys(looms).length;
 
   return (
@@ -86,8 +88,10 @@ export const GlobalDashboard: React.FC = () => {
 
       {/* Loom Grid & Matrix Floor */}
       <div className="mt-1 sm:mt-2">
+        <LineEfficiencyStrip looms={Object.values(looms)} selected={lineFilter} onSelect={setLineFilter} />
         <MachineMatrixGrid
           looms={looms}
+          lineFilter={lineFilter}
           systemStatus={systemStatus}
           onSelectLoom={setSelectedMachineId}
           onConfigureLoom={configureLoom}

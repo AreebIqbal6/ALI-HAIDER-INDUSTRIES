@@ -2,7 +2,11 @@ import type { NextRequest } from 'next/server';
 import { checkDistributedRateLimit, createRateLimiter, safeEqual } from '@/lib/ingest';
 import { getServiceSupabase } from '@/lib/supabase-admin';
 
-const operatorLimiter = createRateLimiter({ limit: 30, windowMs: 60_000 });
+const WRITE_LIMIT_PER_MIN = 30;
+// Dashboards refresh by themselves and a whole factory can share one public IP.
+const READ_LIMIT_PER_MIN = 240;
+const operatorLimiter = createRateLimiter({ limit: WRITE_LIMIT_PER_MIN, windowMs: 60_000 });
+const readLimiter = createRateLimiter({ limit: READ_LIMIT_PER_MIN, windowMs: 60_000 });
 
 export function getOperatorClientIp(req?: NextRequest): string {
   const vercelIp = req?.headers.get('x-vercel-forwarded-for')?.split(',')[0]?.trim();
@@ -19,6 +23,10 @@ export function getOperatorClientIp(req?: NextRequest): string {
 
 export function checkOperatorRateLimit(req?: NextRequest): boolean {
   return operatorLimiter.check(`op:${getOperatorClientIp(req)}`);
+}
+
+export function checkReadRateLimit(req?: NextRequest): boolean {
+  return readLimiter.check(`read:${getOperatorClientIp(req)}`);
 }
 
 const MAX_OPERATOR_BODY_BYTES = 16 * 1024;
@@ -49,13 +57,18 @@ export async function readBoundedJsonBody(
 
 export async function authorizeOperatorRequest(
   req?: NextRequest,
+  access: 'read' | 'write' = 'write',
 ): Promise<{ ok: true } | { ok: false; status: 401 | 403 | 429; error: string }> {
   const fetchSite = req?.headers.get('sec-fetch-site');
   if (fetchSite === 'cross-site') {
     return { ok: false, status: 403, error: 'Cross-site operator requests are forbidden' };
   }
 
-  const distributedAllowed = await checkDistributedRateLimit(`op:${getOperatorClientIp(req)}`, 30, 60);
+  const ip = getOperatorClientIp(req);
+  const distributedAllowed =
+    access === 'read'
+      ? await checkDistributedRateLimit(`read:${ip}`, READ_LIMIT_PER_MIN, 60)
+      : await checkDistributedRateLimit(`op:${ip}`, WRITE_LIMIT_PER_MIN, 60);
   if (distributedAllowed === false) {
     return { ok: false, status: 429, error: 'Rate limit exceeded' };
   }

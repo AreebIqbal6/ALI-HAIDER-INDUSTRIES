@@ -11,6 +11,7 @@ import {
 } from 'recharts';
 import { useTelemetry } from '../contexts/TelemetryContext';
 import { isSupabaseEnabled, supabase } from '@/lib/supabase';
+import { TrendsPanel } from '../components/trends/TrendsPanel';
 import toast from 'react-hot-toast';
 import { Download, Printer, Radio } from 'lucide-react';
 
@@ -340,6 +341,8 @@ export const AnalyticsDashboard: React.FC = () => {
               )}
             </div>
           </div>
+
+          <TrendsPanel />
 
           {/* Connected Fleet Production Summary Table */}
           <div className="bg-white p-4 sm:p-5 rounded-xl border border-slate-200/90 shadow-sm">

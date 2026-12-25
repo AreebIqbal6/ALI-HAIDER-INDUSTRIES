@@ -35,6 +35,20 @@ export function createSupabaseIngestStore(client: SupabaseClient): IngestStore {
       return { deviceId: data.device_id, machineId: data.machine_id, status: data.status };
     },
 
+    async isFormerMachineId(machineId: string, formerId: string): Promise<boolean> {
+      const { data, error } = await client
+        .from('looms')
+        .select('machine_id')
+        .eq('machine_id', machineId)
+        .contains('previous_machine_ids', [formerId])
+        .maybeSingle();
+      // 42703: migration 011 not applied yet, so no loom can have been renamed with history.
+      if (error && error.code !== '42703') {
+        throw new TransientIngestError(`former serial lookup failed: ${error.code ?? ''}`);
+      }
+      return Boolean(data);
+    },
+
     async ingestMessage(env: StoredEnvelope, receivedAt: Date): Promise<StoreStatus> {
       const { data, error } = await client.rpc('ingest_message', {
         p_env: env,

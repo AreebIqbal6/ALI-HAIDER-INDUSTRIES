@@ -9,8 +9,12 @@ import {
   BarChart2,
   Gauge,
   ArrowLeft,
+  Wrench,
 } from 'lucide-react';
 import { useRouter, usePathname } from 'next/navigation';
+import { useApiData } from '@/hooks/useApiData';
+import { MAINTENANCE_CHANGED } from '@/lib/maintenance';
+import type { MaintenanceResponse } from '@/types/history';
 
 const karachiTimeFull = new Intl.DateTimeFormat('en-US', {
   timeZone: 'Asia/Karachi',
@@ -38,6 +42,13 @@ export const Header: React.FC = () => {
 
   const [time, setTime] = useState(() => new Date());
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  const { data: maintenance, reload: reloadMaintenance } = useApiData<MaintenanceResponse>('/api/maintenance', 300_000);
+  const overdueCount = maintenance?.plans.filter((p) => p.status === 'OVERDUE').length ?? 0;
+  useEffect(() => {
+    window.addEventListener(MAINTENANCE_CHANGED, reloadMaintenance);
+    return () => window.removeEventListener(MAINTENANCE_CHANGED, reloadMaintenance);
+  }, [reloadMaintenance]);
 
   const router = useRouter();
   const pathname = usePathname();
@@ -167,6 +178,24 @@ export const Header: React.FC = () => {
                 className={pathname === '/analytics' ? 'text-slate-200' : 'text-slate-500'}
               />
               <span>Shift Analytics &amp; OEE</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => router.push('/maintenance')}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                pathname === '/maintenance'
+                  ? 'bg-slate-800 text-white border border-slate-700/80 shadow-sm'
+                  : 'text-slate-400 hover:bg-slate-800/60 hover:text-slate-200'
+              }`}
+            >
+              <Wrench size={14} className={pathname === '/maintenance' ? 'text-slate-200' : 'text-slate-500'} />
+              <span>Maintenance</span>
+              {overdueCount > 0 && (
+                <span className="px-1.5 rounded-full bg-red-600 text-white text-[10px] font-semibold">
+                  {overdueCount}
+                  <span className="sr-only"> overdue</span>
+                </span>
+              )}
             </button>
           </nav>
 
@@ -354,6 +383,21 @@ export const Header: React.FC = () => {
             >
               <BarChart2 size={16} className="text-slate-400" />
               <span>Shift Analytics &amp; OEE</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                router.push('/maintenance');
+                setMobileMenuOpen(false);
+              }}
+              className={`w-full flex items-center gap-2.5 px-3.5 py-3 rounded-xl text-sm font-medium text-left transition-colors cursor-pointer ${
+                pathname === '/maintenance'
+                  ? 'bg-slate-800 text-white border border-slate-700/80 shadow-sm'
+                  : 'text-slate-300 hover:bg-slate-800/60'
+              }`}
+            >
+              <Wrench size={16} className="text-slate-400" />
+              <span>Maintenance{overdueCount > 0 ? ` (${overdueCount} overdue)` : ''}</span>
             </button>
             {selectedMachineId !== 'GLOBAL' && (
               <button

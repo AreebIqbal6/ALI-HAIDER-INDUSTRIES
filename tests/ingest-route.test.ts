@@ -29,6 +29,12 @@ class MockStore implements IngestStore {
   async findDeviceByTokenHash(h: string) {
     return this.devices.get(h) ?? null;
   }
+  former = new Map<string, string[]>();
+  formerLookups = 0;
+  async isFormerMachineId(machineId: string, formerId: string) {
+    this.formerLookups++;
+    return this.former.get(machineId)?.includes(formerId) ?? false;
+  }
   async ingestMessage(env: StoredEnvelope): Promise<StoreStatus> {
     this.calls.push(env);
     const f = this.forced.get(env.msgId);
@@ -52,6 +58,27 @@ let handle: (r: Request) => Promise<Response>;
 beforeEach(() => {
   store = new MockStore();
   handle = createBatchHandler({ getStore: () => store, now: () => RECEIVED });
+});
+
+describe('loom renamed in the app while the logger still sends the old serial', () => {
+  beforeEach(() => {
+    store.devices.get(hashToken(TOKEN))!.machineId = 'PIC-999001';
+  });
+
+  it('stores the messages under the new serial, with one lookup per batch', async () => {
+    store.former.set('PIC-999001', ['PIC-427708']);
+    const body = load('batch_request.json');
+    const json = await (await handle(req(body))).json();
+    expect(json.results.map((r: { status: string }) => r.status)).toEqual(body.envelopes.map(() => 'stored'));
+    expect(new Set(store.calls.map((c) => c.machineId))).toEqual(new Set(['PIC-999001']));
+    expect(store.formerLookups).toBe(1);
+  });
+
+  it('still rejects a serial that never belonged to this loom', async () => {
+    const json = await (await handle(req(load('batch_request.json')))).json();
+    expect(json.results.every((r: { status: string }) => r.status === 'rejected')).toBe(true);
+    expect(store.calls).toHaveLength(0);
+  });
 });
 
 describe('batch speed', () => {

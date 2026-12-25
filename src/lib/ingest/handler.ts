@@ -148,12 +148,22 @@ export function createBatchHandler(deps: BatchHandlerDeps) {
 
     const receivedAt = now();
     let results: BatchResult[];
+    // One lookup per old serial, shared by all messages of the batch (they run in parallel).
+    const formerIds = new Map<string, Promise<boolean>>();
+    /** After a rename in the app the logger still sends the old serial: file it under the new one. */
+    const withCurrentMachineId = async (raw: unknown): Promise<unknown> => {
+      const sent = raw && typeof raw === 'object' ? (raw as { machineId?: unknown }).machineId : undefined;
+      if (typeof sent !== 'string' || sent.length > 64 || sent === device.machineId) return raw;
+      if (!formerIds.has(sent)) formerIds.set(sent, store.isFormerMachineId(device.machineId, sent));
+      return (await formerIds.get(sent)) ? { ...(raw as object), machineId: device.machineId } : raw;
+    };
     try {
       // Each message is one database round trip. Done one after another, a full batch from a
       // logger far from the database took longer than the logger's 10 s HTTP timeout.
       // Running them side by side is safe: ingest_message() is idempotent per msgId and only
       // moves the live state forward (hw_ts/bootId/seq), so the order of completion does not matter.
-      results = await mapWithConcurrency(shell.data.envelopes, INGEST_CONCURRENCY, async (raw) => {
+      results = await mapWithConcurrency(shell.data.envelopes, INGEST_CONCURRENCY, async (sentEnvelope) => {
+        const raw = await withCurrentMachineId(sentEnvelope);
         const v = validateEnvelope(raw, device);
         if (!v.ok) return { msgId: v.msgId, status: 'rejected', reason: v.reason } as BatchResult;
         const outcome = await ingestEnvelope(store, v.env, receivedAt);

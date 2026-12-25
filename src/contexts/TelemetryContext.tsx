@@ -103,6 +103,7 @@ interface RawLoomRecord {
   machine_id: string;
   device_id?: string | null;
   loom_number?: number | null;
+  line_number?: number | null;
   family?: string;
   article_name?: string | null;
   sources?: string[];
@@ -247,6 +248,7 @@ export const TelemetryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         machineId,
         deviceId,
         loomNumber: record.loom_number ?? existing?.loomNumber ?? null,
+        lineNumber: record.line_number ?? null,
         family: record.family || existing?.family || 'Unassigned Model',
         sources: record.sources || ['LDL'],
         setRpm: record.set_rpm || 650,
@@ -522,6 +524,7 @@ export const TelemetryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
                       machine_id: existing.machineId,
                       device_id: existing.deviceId,
                       loom_number: existing.loomNumber,
+                      line_number: existing.lineNumber,
                       family: existing.family,
                       article_name: existing.articleName,
                       sources: existing.sources,
@@ -664,6 +667,7 @@ export const TelemetryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       updates: {
         newMachineId?: string;
         loomNumber?: number;
+        lineNumber?: number | null;
         family?: string;
         articleName?: string;
         setRpm?: number;

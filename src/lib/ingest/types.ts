@@ -18,6 +18,8 @@ export type StoredEnvelope = Envelope & {
 
 export interface IngestStore {
   findDeviceByTokenHash(tokenHash: string): Promise<DeviceRecord | null>;
+  /** True when the loom was renamed and `formerId` is one of its earlier serial numbers. */
+  isFormerMachineId(machineId: string, formerId: string): Promise<boolean>;
   ingestMessage(env: StoredEnvelope, receivedAt: Date): Promise<StoreStatus>;
 }
 
