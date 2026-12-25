@@ -42,7 +42,7 @@ jobs:
           cache: "npm"
 
       - name: Install root dependencies
-        run: npm ci
+        run: npm ci --include=dev
 
       - name: Dependency audit (production)
         run: npm audit --omit=dev --audit-level=high
@@ -56,7 +56,7 @@ jobs:
       - name: Edge Gateway install & typecheck
         run: |
           cd edge-gateway
-          npm ci
+          npm ci --include=dev
           npx tsc --noEmit
 
       - name: Vitest unit & security suite
