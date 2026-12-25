@@ -17,6 +17,27 @@ import {
   processLegacyBodyAsync,
 } from './legacy';
 
+/** Messages of one batch written to the database at the same time. */
+export const INGEST_CONCURRENCY = 10;
+
+/** Like Promise.all over `items`, with at most `limit` calls running; results keep the input order. */
+export async function mapWithConcurrency<T, R>(
+  items: readonly T[],
+  limit: number,
+  fn: (item: T, index: number) => Promise<R>,
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next++;
+      results[i] = await fn(items[i], i);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return results;
+}
+
 /** Enforce strict 128 KB cap to prevent Large Payload DoS (LPDos). */
 export const MAX_BODY_BYTES = 128 * 1024;
 
@@ -126,21 +147,20 @@ export function createBatchHandler(deps: BatchHandlerDeps) {
     }
 
     const receivedAt = now();
-    const results: BatchResult[] = [];
+    let results: BatchResult[];
     try {
-      for (const raw of shell.data.envelopes) {
+      // Each message is one database round trip. Done one after another, a full batch from a
+      // logger far from the database took longer than the logger's 10 s HTTP timeout.
+      // Running them side by side is safe: ingest_message() is idempotent per msgId and only
+      // moves the live state forward (hw_ts/bootId/seq), so the order of completion does not matter.
+      results = await mapWithConcurrency(shell.data.envelopes, INGEST_CONCURRENCY, async (raw) => {
         const v = validateEnvelope(raw, device);
-        if (!v.ok) {
-          results.push({ msgId: v.msgId, status: 'rejected', reason: v.reason });
-          continue;
-        }
+        if (!v.ok) return { msgId: v.msgId, status: 'rejected', reason: v.reason } as BatchResult;
         const outcome = await ingestEnvelope(store, v.env, receivedAt);
-        results.push(
-          outcome.reason
-            ? { msgId: v.msgId, status: outcome.status, reason: outcome.reason }
-            : { msgId: v.msgId, status: outcome.status },
-        );
-      }
+        return outcome.reason
+          ? { msgId: v.msgId, status: outcome.status, reason: outcome.reason }
+          : { msgId: v.msgId, status: outcome.status };
+      });
     } catch (err) {
       // Already-stored messages come back as 'duplicate' on retry, so a 503 is safe.
       const transient = err instanceof TransientIngestError;
