@@ -25,6 +25,16 @@ void ldl_iso_format(int64_t unix_ms, char *out);
 /** Parse "YYYY-MM-DDTHH:MM:SS[.fff]Z" into unix ms. Returns false on error. */
 bool ldl_iso_parse(const char *s, int64_t *unix_ms);
 
+/** Timestamps before 2020-01-01 mean the clock was not set yet (time since power-on). */
+#define LDL_CLOCK_VALID_MS 1577836800000LL
+
+/**
+ * Adds delta_ms to every quoted ISO timestamp earlier than LDL_CLOCK_VALID_MS in s[0..len),
+ * in place (the text keeps its length). Used to correct messages recorded before the clock
+ * was known, once it is. Returns the number of timestamps changed.
+ */
+int ldl_shift_unset_times(char *s, int len, int64_t delta_ms);
+
 #define LDL_UUID_LEN 37 /* 36 chars + NUL */
 
 /**

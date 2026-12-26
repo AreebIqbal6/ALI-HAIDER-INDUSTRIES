@@ -117,6 +117,31 @@ bool ldl_iso_parse(const char *s, int64_t *unix_ms)
     return true;
 }
 
+int ldl_shift_unset_times(char *s, int len, int64_t delta_ms)
+{
+    const int iso = LDL_ISO_LEN - 1; /* 24 characters between the quotes */
+    int changed = 0;
+    for (int i = 0; i + iso + 1 < len; i++) {
+        if (s[i] != '"' || s[i + iso + 1] != '"') {
+            continue;
+        }
+        char buf[LDL_ISO_LEN];
+        memcpy(buf, &s[i + 1], (size_t)iso);
+        buf[iso] = '\0';
+        int64_t ms;
+        if (!ldl_iso_parse(buf, &ms) || ms >= LDL_CLOCK_VALID_MS) {
+            continue;
+        }
+        ldl_iso_format(ms + delta_ms, buf);
+        if ((int)strlen(buf) == iso) {
+            memcpy(&s[i + 1], buf, (size_t)iso);
+            changed++;
+        }
+        i += iso + 1;
+    }
+    return changed;
+}
+
 void ldl_uuid7_format(char *out, uint64_t unix_ms, const uint8_t rnd[10])
 {
     uint8_t b[16];

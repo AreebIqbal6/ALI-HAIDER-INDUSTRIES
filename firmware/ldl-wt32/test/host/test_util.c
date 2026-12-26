@@ -74,8 +74,24 @@ static void test_backoff(void)
     TEST_ASSERT_EQUAL_UINT32(300000, ldl_backoff_ms(1000));
 }
 
+static void test_shift_unset_times(void)
+{
+    /* recorded 75 s after power-on, before the clock was known */
+    char msg[] = "{\"ts\":\"1970-01-01T00:01:15.000Z\",\"data\":{\"windowStart\":\"1970-01-01T00:01:00.000Z\","
+                 "\"since\":\"2026-11-26T09:00:00.000Z\",\"stopId\":\"0193c8a2-5f10-7a3b-9c4d-1a2b3c4d5e01\"}}";
+    const int len = (int)strlen(msg);
+    const int64_t power_on = 1795684502481LL - 75000; /* 2026-11-26T09:13:47.481Z */
+    TEST_ASSERT_EQUAL_INT(2, ldl_shift_unset_times(msg, len, power_on));
+    TEST_ASSERT_EQUAL_INT(len, (int)strlen(msg));
+    TEST_ASSERT_NOT_NULL(strstr(msg, "\"ts\":\"2026-11-26T09:15:02.481Z\""));
+    TEST_ASSERT_NOT_NULL(strstr(msg, "\"windowStart\":\"2026-11-26T09:14:47.481Z\""));
+    TEST_ASSERT_NOT_NULL(strstr(msg, "\"since\":\"2026-11-26T09:00:00.000Z\"")); /* already valid: untouched */
+    TEST_ASSERT_EQUAL_INT(0, ldl_shift_unset_times(msg, len, power_on)); /* idempotent */
+}
+
 void run_util_tests(void)
 {
+    RUN_TEST(test_shift_unset_times);
     RUN_TEST(test_crc32_known_vector);
     RUN_TEST(test_iso_roundtrip);
     RUN_TEST(test_uuid7_format);

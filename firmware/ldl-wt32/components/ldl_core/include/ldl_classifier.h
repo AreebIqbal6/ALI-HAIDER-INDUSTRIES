@@ -85,6 +85,7 @@ typedef struct {
     int64_t stop_us;
     bool hit[LDL_IN_COUNT];
     bool boot_stop; /* stop inherited at boot: not counted in stops{} */
+    int64_t resumed_since_ms; /* wall start of a stop carried over a restart, 0 = none/unknown */
     uint32_t failed_attempts;
     bool attempt_active;
     int64_t attempt_us;
@@ -125,6 +126,20 @@ void ldl_cls_restore(ldl_cls_t *c, uint64_t picks_total, uint64_t run_ms, uint64
  * initial state (and STOP_STARTED with category OTHER if the loom is idle).
  */
 void ldl_cls_start(ldl_cls_t *c, int64_t now_us, int64_t wall_ms, const bool levels[LDL_IN_COUNT]);
+
+/** A stop that was open before the logger restarted (kept in RTC memory by the app). */
+typedef struct {
+    char stop_id[LDL_UUID_LEN];
+    ldl_stop_cat_t cat;
+    int64_t since_ms; /* wall ms when the stop began, 0 if the clock was not known */
+} ldl_cls_resume_t;
+
+/**
+ * Like ldl_cls_start, but if the loom is idle and `resume` is given, the earlier stop simply
+ * continues: same stopId and cause, no new STOP_STARTED (a restart is not a new stop).
+ */
+void ldl_cls_start_resume(ldl_cls_t *c, int64_t now_us, int64_t wall_ms, const bool levels[LDL_IN_COUNT],
+                          const ldl_cls_resume_t *resume);
 
 /** Debounced edge on a logical input at t_us (in time order). */
 void ldl_cls_input(ldl_cls_t *c, ldl_input_t in, bool active, int64_t t_us);

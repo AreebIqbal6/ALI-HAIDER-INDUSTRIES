@@ -8,12 +8,15 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "esp_attr.h"
 #include "esp_log.h"
+#include "esp_system.h"
 #include "esp_random.h"
 #include "esp_task_wdt.h"
 #include "esp_timer.h"
 #include "freertos/task.h"
 #include "ldl_debounce.h"
+#include "ldl_util.h"
 #include "sdkconfig.h"
 
 #include "board_wt32_eth01.h"
@@ -111,8 +114,56 @@ static void cls_uuid(void *ctx, char out[LDL_UUID_LEN], int64_t wall_ms)
     app_uuid7(out, wall_ms);
 }
 
+/* ---------------- open stop kept across restarts ----------------
+ * RTC slow memory survives every reset except power-on (brownout, crash, watchdog, reboot),
+ * so after such a restart the same stop simply continues instead of a new one being opened. */
+
+#define RTC_STOP_MAGIC 0x4C445354u /* "LDST" */
+
+typedef struct {
+    uint32_t magic;
+    uint32_t check;
+    char stop_id[LDL_UUID_LEN];
+    int32_t cat;
+    int64_t since_ms; /* 0 = clock was not known when the stop began */
+} rtc_stop_t;
+
+static RTC_NOINIT_ATTR rtc_stop_t s_rtc_stop;
+
+static uint32_t rtc_stop_check(const rtc_stop_t *r)
+{
+    uint32_t c = ldl_crc32(0, r->stop_id, sizeof(r->stop_id));
+    c = ldl_crc32(c, &r->cat, sizeof(r->cat));
+    return ldl_crc32(c, &r->since_ms, sizeof(r->since_ms));
+}
+
+static void rtc_stop_save(const char *stop_id, ldl_stop_cat_t cat, int64_t since_ms)
+{
+    memset(s_rtc_stop.stop_id, 0, sizeof(s_rtc_stop.stop_id));
+    strlcpy(s_rtc_stop.stop_id, stop_id, sizeof(s_rtc_stop.stop_id));
+    s_rtc_stop.cat = cat;
+    s_rtc_stop.since_ms = since_ms;
+    s_rtc_stop.check = rtc_stop_check(&s_rtc_stop);
+    s_rtc_stop.magic = RTC_STOP_MAGIC;
+}
+
+static bool rtc_stop_valid(void)
+{
+    return s_rtc_stop.magic == RTC_STOP_MAGIC && s_rtc_stop.check == rtc_stop_check(&s_rtc_stop) &&
+           s_rtc_stop.stop_id[0] && s_rtc_stop.cat >= 0 && s_rtc_stop.cat < LDL_CAT_COUNT;
+}
+
 static void cls_emit(void *ctx, const ldl_msg_t *m)
 {
+    if (m->type == LDL_MSG_STOP_STARTED) {
+        rtc_stop_save(m->u.stop_started.stop_id, m->u.stop_started.cat,
+                      timesync_known() ? m->u.stop_started.detected_ms : 0);
+    } else if (m->type == LDL_MSG_STOP_ENDED || (m->type == LDL_MSG_STATE && m->u.state.running)) {
+        s_rtc_stop.magic = 0;
+    } else if (m->type == LDL_MSG_STATE && rtc_stop_valid() && s_rtc_stop.since_ms == 0 && timesync_known() &&
+               strcmp(m->u.state.stop_id, s_rtc_stop.stop_id) == 0) {
+        rtc_stop_save(s_rtc_stop.stop_id, (ldl_stop_cat_t)s_rtc_stop.cat, m->u.state.since_ms);
+    }
     app_publish(m);
 }
 
@@ -126,6 +177,7 @@ static void loom_task(void *arg)
 {
     esp_task_wdt_add(NULL);
     int64_t last_pick_us = INT64_MIN / 2;
+    uint64_t last_pick_count = inputs_picks_total();
     int64_t last_resync_us = 0;
     TickType_t wake = xTaskGetTickCount();
 
@@ -135,9 +187,14 @@ static void loom_task(void *arg)
         input_evt_t ev;
         while (inputs_pop(&ev)) {
             if (ev.ch == INPUT_CH_PP) {
-                if (ev.t_us - last_pick_us >= BOARD_PICK_MIN_PERIOD_US) {
+                /* Use the interrupt time for RPM only if the filtered hardware counter also saw a
+                 * pick: the interrupt alone fired twice per pulse on the loom (noise on the slow
+                 * optocoupler edge), which doubled the RPM. */
+                const uint64_t count = inputs_picks_total();
+                if (count != last_pick_count && ev.t_us - last_pick_us >= BOARD_PICK_MIN_PERIOD_US) {
                     ldl_cls_pick(&s_cls, ev.t_us);
                     last_pick_us = ev.t_us;
+                    last_pick_count = count;
                 }
             } else if (ev.ch < INPUT_CH_COUNT) {
                 ldl_deb_feed(&s_deb[ev.ch], inputs_is_active(ev.level), ev.t_us);
@@ -224,8 +281,18 @@ void loom_start(const ldl_cls_config_t *cfg, uint64_t picks_restored, uint64_t r
         m.u.discontinuity.picks_total = picks_restored;
         app_publish(&m);
     }
-    ldl_cls_start(&s_cls, now, wall, levels);
-    ESP_LOGI(TAG, "classifier started: %s, picks %llu", levels[LDL_IN_STRT] ? "RUNNING" : "STOPPED",
+    ldl_cls_resume_t resume = {0};
+    const bool can_resume = esp_reset_reason() != ESP_RST_POWERON && rtc_stop_valid();
+    if (can_resume) {
+        memcpy(resume.stop_id, s_rtc_stop.stop_id, LDL_UUID_LEN);
+        resume.cat = (ldl_stop_cat_t)s_rtc_stop.cat;
+        resume.since_ms = s_rtc_stop.since_ms;
+    } else {
+        s_rtc_stop.magic = 0;
+    }
+    ldl_cls_start_resume(&s_cls, now, wall, levels, can_resume ? &resume : NULL);
+    ESP_LOGI(TAG, "classifier started: %s%s, picks %llu", levels[LDL_IN_STRT] ? "RUNNING" : "STOPPED",
+             can_resume && !levels[LDL_IN_STRT] ? " (stop continued after restart)" : "",
              (unsigned long long)picks_restored);
     xTaskCreatePinnedToCore(loom_task, "loom", 6144, NULL, 10, NULL, 1);
 }
