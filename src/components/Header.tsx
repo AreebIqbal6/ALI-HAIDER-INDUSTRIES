@@ -10,6 +10,7 @@ import {
   Gauge,
   ArrowLeft,
   Wrench,
+  History,
 } from 'lucide-react';
 import { useRouter, usePathname } from 'next/navigation';
 import { useApiData } from '@/hooks/useApiData';
@@ -178,6 +179,18 @@ export const Header: React.FC = () => {
                 className={pathname === '/analytics' ? 'text-slate-200' : 'text-slate-500'}
               />
               <span>Shift Analytics &amp; OEE</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => router.push('/history')}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                pathname === '/history'
+                  ? 'bg-slate-800 text-white border border-slate-700/80 shadow-sm'
+                  : 'text-slate-400 hover:bg-slate-800/60 hover:text-slate-200'
+              }`}
+            >
+              <History size={14} className={pathname === '/history' ? 'text-slate-200' : 'text-slate-500'} />
+              <span>History</span>
             </button>
             <button
               type="button"
@@ -383,6 +396,21 @@ export const Header: React.FC = () => {
             >
               <BarChart2 size={16} className="text-slate-400" />
               <span>Shift Analytics &amp; OEE</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                router.push('/history');
+                setMobileMenuOpen(false);
+              }}
+              className={`w-full flex items-center gap-2.5 px-3.5 py-3 rounded-xl text-sm font-medium text-left transition-colors cursor-pointer ${
+                pathname === '/history'
+                  ? 'bg-slate-800 text-white border border-slate-700/80 shadow-sm'
+                  : 'text-slate-300 hover:bg-slate-800/60'
+              }`}
+            >
+              <History size={16} className="text-slate-400" />
+              <span>Production history</span>
             </button>
             <button
               type="button"

@@ -19,6 +19,9 @@ typedef struct {
     char gateway[16];
     char netmask[16];
     char dns[16];
+    char net[8];        /* "eth" (default) or "wifi" */
+    char wifi_ssid[33]; /* Wi-Fi network name */
+    char wifi_pass[65]; /* Wi-Fi password (secret) */
 } ldl_cfg_t;
 
 /** Load defaults and NVS overrides. Call after nvs_flash_init(). */

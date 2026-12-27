@@ -13,6 +13,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { HardwarePinInspector } from '../components/omniplus/HardwarePinInspector';
+import Link from 'next/link';
 import { TrendsPanel } from '../components/trends/TrendsPanel';
 import { StopHistory } from '../components/trends/StopHistory';
 import { MaintenancePanel } from '../components/maintenance/MaintenancePanel';
@@ -298,6 +299,12 @@ export const LoomDashboard: React.FC = () => {
         {activeTab === 'trends' && (
           <div className="max-w-5xl mx-auto">
             <TrendsPanel machineId={loom.machineId} />
+            <Link
+              href={`/history?${new URLSearchParams({ machineId: loom.machineId })}`}
+              className="inline-block mt-3 text-xs font-semibold text-blue-700 hover:underline"
+            >
+              Full production history for this loom (any dates, by shift or day) →
+            </Link>
           </div>
         )}
 

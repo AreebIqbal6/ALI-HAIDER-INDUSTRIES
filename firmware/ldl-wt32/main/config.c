@@ -13,6 +13,7 @@
 #include "sdkconfig.h"
 
 #include "app.h"
+#include "net.h"
 #include "ota.h"
 
 static const char *TAG = "cfg";
@@ -39,6 +40,9 @@ static const cfg_field_t FIELDS[] = {
     FIELD("gateway", gateway, false, true),
     FIELD("netmask", netmask, false, true),
     FIELD("dns", dns, false, true),
+    FIELD("net", net, false, true),
+    FIELD("wifi_ssid", wifi_ssid, false, true),
+    FIELD("wifi_pass", wifi_pass, true, true),
 };
 #define N_FIELDS (sizeof(FIELDS) / sizeof(FIELDS[0]))
 
@@ -59,6 +63,7 @@ static void set_defaults(ldl_cfg_t *c)
     strlcpy(c->machine, CONFIG_LDL_MACHINE_ID, sizeof(c->machine));
     strlcpy(c->ntp, CONFIG_LDL_SNTP_SERVER, sizeof(c->ntp));
     strlcpy(c->netmask, "255.255.255.0", sizeof(c->netmask));
+    strlcpy(c->net, "eth", sizeof(c->net));
 }
 
 void cfg_load(void)
@@ -177,6 +182,10 @@ static int cmd_set(int argc, char **argv)
         printf("unknown key '%s'\n", argv[1]);
         return 1;
     }
+    if (strcmp(argv[1], "net") == 0 && argc == 3 && strcmp(argv[2], "eth") != 0 && strcmp(argv[2], "wifi") != 0) {
+        printf("net must be 'eth' or 'wifi'\n");
+        return 1;
+    }
     esp_err_t err = cfg_set(argv[1], argc == 3 ? argv[2] : "");
     if (err != ESP_OK) {
         printf("error: %s\n", esp_err_to_name(err));
@@ -212,6 +221,9 @@ static int cmd_show(int argc, char **argv)
     }
     app_status_t s;
     app_status_get(&s);
+    char netinfo[96];
+    net_describe(netinfo, sizeof(netinfo));
+    printf("network    %s\n", netinfo);
     printf("deviceId   %s\nbootId     %u\nhostname   %s\nip         %s%s\nlink       %s\n", s.device_id,
            (unsigned)s.boot_id, s.hostname, s.has_ip ? s.ip : "-", s.static_ip_used ? " (static)" : "",
            s.link_up ? "up" : "down");
@@ -252,7 +264,7 @@ void cfg_console_start(void)
         return;
     }
     const esp_console_cmd_t cmds[] = {
-        {.command = "set", .help = "set <key> [value]  keys: url token machine ntp static_ip gateway netmask dns",
+        {.command = "set", .help = "set <key> [value]  keys: url token machine ntp static_ip gateway netmask dns net wifi_ssid wifi_pass",
          .func = cmd_set},
         {.command = "get", .help = "get <key>", .func = cmd_get},
         {.command = "show", .help = "show config (token masked) and status", .func = cmd_show},
