@@ -21,11 +21,21 @@ export const HardwarePinInspector: React.FC<HardwarePinInspectorProps> = ({ loom
           <Radio size={20} strokeWidth={1.75} />
         </div>
         <h3 className="font-mono text-sm sm:text-base font-semibold text-white mb-1">
-          No pin telemetry reported
+          Live pin levels are not sent by this logger
         </h3>
         <p className="text-xs text-slate-400 max-w-md mx-auto leading-relaxed">
-          Hardware node <span className="font-mono text-blue-400 font-semibold">{loom.machineId}</span>{' '}
-          ({loom.deviceId || 'Ethernet'}) has not transmitted raw XP_CBMP_P9 optocoupler transitions yet.
+          Logger <span className="font-mono text-blue-400 font-semibold">{loom.deviceId || loom.machineId}</span>{' '}
+          reports what the pins mean (running, stop cause, picks), which is shown on the other tabs. To see the
+          six inputs switch live, open the logger&apos;s own status page in a browser on the same network
+          {loom.ipAddress ? (
+            <>
+              {': '}
+              <span className="font-mono text-blue-400">http://{loom.ipAddress}/</span>
+            </>
+          ) : (
+            ': http://<logger IP>/'
+          )}
+          .
         </p>
       </div>
     );

@@ -5,6 +5,7 @@ import { apiRequest } from '@/lib/apiClient';
 /**
  * Loads `url` and refreshes it while the tab is visible. While a new url loads, the previous
  * data stays available and `isStale` is true, so charts can dim instead of disappearing.
+ * An empty url loads nothing.
  */
 export function useApiData<T>(url: string, refreshMs = 60_000) {
   const [state, setState] = useState<{ url: string | null; data: T | null; error: string | null }>({
@@ -16,6 +17,7 @@ export function useApiData<T>(url: string, refreshMs = 60_000) {
   const reload = useCallback(() => setVersion((v) => v + 1), []);
 
   useEffect(() => {
+    if (!url) return; // nothing to load (e.g. the chosen period is invalid)
     let active = true;
     const load = async () => {
       try {

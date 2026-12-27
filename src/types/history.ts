@@ -24,6 +24,29 @@ export interface TrendResponse {
   points: TrendPoint[];
 }
 
+export interface LoomTotals {
+  machineId: string;
+  efficiencyPct: number | null;
+  rpmAvg: number | null;
+  meters: number;
+  picks: number;
+  runMinutes: number;
+  stopMinutes: number;
+  stops: StopCounts;
+}
+
+export interface HistoryResponse {
+  success: true;
+  from: string;
+  to: string;
+  bucket: 'hour' | 'shift' | 'day';
+  /** true when the period reaches the current time, so the newest bucket is still filling. */
+  open: boolean;
+  points: TrendPoint[];
+  /** Per-loom totals for the whole period (empty when one loom was asked for). */
+  looms: LoomTotals[];
+}
+
 export interface StopRecord {
   id: string;
   machineId: string;

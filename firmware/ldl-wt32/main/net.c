@@ -5,6 +5,8 @@
 
 #include "driver/gpio.h"
 #include "esp_eth.h"
+#include "esp_wifi.h"
+#include "esp_check.h"
 #include "esp_event.h"
 #include "esp_log.h"
 #include "esp_mac.h"
@@ -25,6 +27,10 @@ static esp_eth_handle_t s_eth;
 static volatile int64_t s_link_up_at_us; /* 0 = link down */
 static volatile bool s_got_ip;
 static bool s_static_applied;
+static bool s_wifi;
+static char s_ssid[33];
+static esp_timer_handle_t s_reconnect;
+static uint32_t s_wifi_retries;
 
 void net_device_id(char out[13])
 {
@@ -124,8 +130,116 @@ static void net_watch_task(void *arg)
     }
 }
 
+static void link_up(const char *what)
+{
+    ESP_LOGI(TAG, "link up (%s)", what);
+    s_link_up_at_us = esp_timer_get_time();
+    APP_STATUS_UPDATE(st->link_up = true);
+}
+
+static void link_down(void)
+{
+    s_link_up_at_us = 0;
+    s_got_ip = false;
+    APP_STATUS_UPDATE({
+        st->link_up = false;
+        st->has_ip = false;
+    });
+}
+
+static void wifi_reconnect(void *arg)
+{
+    esp_wifi_connect();
+}
+
+static void on_wifi_event(void *arg, esp_event_base_t base, int32_t id, void *data)
+{
+    if (id == WIFI_EVENT_STA_START) {
+        esp_wifi_connect();
+    } else if (id == WIFI_EVENT_STA_CONNECTED) {
+        s_wifi_retries = 0;
+        link_up("wifi");
+    } else if (id == WIFI_EVENT_STA_DISCONNECTED) {
+        const wifi_event_sta_disconnected_t *d = data;
+        link_down();
+        /* 1, 2, 4 ... 30 s between attempts so a missing access point does not flood the air */
+        const uint32_t shift = s_wifi_retries < 5 ? s_wifi_retries : 5;
+        uint64_t wait_ms = 1000ULL << shift;
+        if (wait_ms > 30000) {
+            wait_ms = 30000;
+        }
+        s_wifi_retries++;
+        ESP_LOGW(TAG, "wifi disconnected (reason %d), retry in %llu ms", d ? d->reason : -1,
+                 (unsigned long long)wait_ms);
+        app_set_error("wifi: not connected (reason %d)", d ? d->reason : -1);
+        esp_timer_stop(s_reconnect);
+        esp_timer_start_once(s_reconnect, wait_ms * 1000);
+    }
+}
+
+static esp_err_t wifi_init(const char *hostname, const ldl_cfg_t *c)
+{
+    if (!c->wifi_ssid[0]) {
+        ESP_LOGE(TAG, "net=wifi but wifi_ssid is not set");
+        app_set_error("wifi: wifi_ssid not set");
+        return ESP_ERR_INVALID_STATE;
+    }
+    /* Ethernet unused: keep the LAN8720 and its oscillator off to save power. */
+    gpio_config_t pwr = {.pin_bit_mask = 1ULL << BOARD_ETH_PHY_POWER_GPIO, .mode = GPIO_MODE_OUTPUT};
+    gpio_config(&pwr);
+    gpio_set_level(BOARD_ETH_PHY_POWER_GPIO, 0);
+
+    s_wifi = true;
+    strlcpy(s_ssid, c->wifi_ssid, sizeof(s_ssid));
+    s_netif = esp_netif_create_default_wifi_sta();
+    if (!s_netif) {
+        return ESP_FAIL;
+    }
+    const esp_timer_create_args_t ta = {.callback = wifi_reconnect, .name = "wifi_retry"};
+    ESP_RETURN_ON_ERROR(esp_timer_create(&ta, &s_reconnect), TAG, "timer");
+    wifi_init_config_t ic = WIFI_INIT_CONFIG_DEFAULT();
+    ESP_RETURN_ON_ERROR(esp_wifi_init(&ic), TAG, "wifi init");
+    ESP_RETURN_ON_ERROR(esp_wifi_set_storage(WIFI_STORAGE_RAM), TAG, "wifi storage");
+    ESP_RETURN_ON_ERROR(esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, on_wifi_event, NULL), TAG, "evt");
+    ESP_RETURN_ON_ERROR(esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, on_got_ip, NULL), TAG, "evt");
+
+    wifi_config_t wc = {0};
+    strlcpy((char *)wc.sta.ssid, c->wifi_ssid, sizeof(wc.sta.ssid));
+    strlcpy((char *)wc.sta.password, c->wifi_pass, sizeof(wc.sta.password));
+    wc.sta.threshold.authmode = c->wifi_pass[0] ? WIFI_AUTH_WPA_PSK : WIFI_AUTH_OPEN;
+    wc.sta.scan_method = WIFI_ALL_CHANNEL_SCAN;  /* strongest of several access points */
+    wc.sta.sort_method = WIFI_CONNECT_AP_BY_SIGNAL;
+    wc.sta.pmf_cfg.capable = true;
+    ESP_RETURN_ON_ERROR(esp_wifi_set_mode(WIFI_MODE_STA), TAG, "mode");
+    ESP_RETURN_ON_ERROR(esp_wifi_set_config(WIFI_IF_STA, &wc), TAG, "config");
+    esp_netif_set_hostname(s_netif, hostname);
+    xTaskCreate(net_watch_task, "net_watch", 3072, NULL, 3, NULL);
+    ESP_LOGI(TAG, "wifi: connecting to '%s'", c->wifi_ssid);
+    return esp_wifi_start();
+}
+
+void net_describe(char *out, size_t len)
+{
+    if (!s_wifi) {
+        snprintf(out, len, "ethernet");
+        return;
+    }
+    wifi_ap_record_t ap;
+    if (esp_wifi_sta_get_ap_info(&ap) == ESP_OK) {
+        snprintf(out, len, "wifi '%s' %d dBm%s", s_ssid, ap.rssi, ap.rssi < -75 ? " (weak)" : "");
+    } else {
+        snprintf(out, len, "wifi '%s' (not connected)", s_ssid);
+    }
+}
+
 esp_err_t net_init(const char *hostname)
 {
+    ldl_cfg_t c;
+    cfg_get(&c);
+    if (strcmp(c.net, "wifi") == 0) {
+        return wifi_init(hostname, &c);
+    }
+
     /* LAN8720 oscillator enable: drive high before the EMAC starts, so the
      * 50 MHz clock on GPIO0 appears only after the boot strap was sampled. */
     gpio_config_t pwr = {
