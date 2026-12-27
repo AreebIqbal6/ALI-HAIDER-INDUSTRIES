@@ -9,6 +9,7 @@ import {
   CheckCircle2,
   LineChart,
   Wrench,
+  History,
   Tag,
   Zap,
 } from 'lucide-react';
@@ -202,6 +203,13 @@ export const LoomDashboard: React.FC = () => {
           <Wrench size={14} />
           <span>Maintenance</span>
         </button>
+        <Link
+          href={`/history?${new URLSearchParams({ machineId: loom.machineId })}`}
+          className="flex items-center gap-1.5 py-2 min-h-[40px] px-3 rounded-lg text-xs font-medium whitespace-nowrap text-blue-700 hover:bg-blue-50"
+        >
+          <History size={14} />
+          <span>Full history</span>
+        </Link>
       </div>
 
       {/* Main Tab Views */}

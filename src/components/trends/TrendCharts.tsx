@@ -42,6 +42,18 @@ const METRICS: Record<'efficiency' | 'rpm' | 'meters', Metric[]> = {
   rpm: [{ label: 'Average RPM while running', color: BLUE, value: (r) => (r.rpmAvg === null ? 'No data' : `${r.rpmAvg}`) }],
   meters: [{ label: 'Metres woven', color: BLUE, value: (r) => `${r.meters.toLocaleString()} m` }],
 };
+// Running (series 1), stopped (series 2) and offline (neutral gray: no data, not a category).
+const TIME_SERIES = [
+  { key: 'runMinutes', label: 'Running', color: '#257de0' },
+  { key: 'stopMinutes', label: 'Stopped', color: '#f47230' },
+  { key: 'offlineMinutes', label: 'Offline (no data)', color: '#94a3b8' },
+] as const;
+const TIME_METRICS: Metric[] = TIME_SERIES.map((s) => ({
+  label: s.label,
+  color: s.color,
+  value: (r) => `${(r[s.key] / 60).toFixed(1)} h`,
+}));
+
 const STOP_METRICS: Metric[] = STOP_SERIES.map((s) => ({ label: s.label, color: s.color, value: (r) => `${r.stops[s.key]}` }));
 
 function ChartTooltip({ active, payload, metrics }: { active?: boolean; payload?: ReadonlyArray<{ payload?: Row }>; metrics: Metric[] }) {
@@ -124,7 +136,7 @@ export const TrendCharts: React.FC<{ rows: Row[]; bucket: TrendBucket; showTable
           <table className="w-full text-left text-xs min-w-[640px]">
             <thead className="bg-slate-50 text-slate-600 text-[11px] border-b border-slate-200">
               <tr>
-                {['Period', 'Efficiency', 'RPM', 'Metres', 'Run min', 'Stop min', ...STOP_SERIES.map((s) => `${s.label} stops`)].map((h) => (
+                {['Period', 'Efficiency', 'RPM', 'Metres', 'Picks', 'Run min', 'Stop min', 'Offline min', ...STOP_SERIES.map((s) => `${s.label} stops`), 'Failed starts'].map((h) => (
                   <th key={h} className="py-2 px-3 font-medium">{h}</th>
                 ))}
               </tr>
@@ -136,11 +148,14 @@ export const TrendCharts: React.FC<{ rows: Row[]; bucket: TrendBucket; showTable
                   <td className="py-2 px-3 font-semibold text-slate-900">{r.efficiencyPct === null ? '—' : `${r.efficiencyPct}%`}</td>
                   <td className="py-2 px-3">{r.rpmAvg ?? '—'}</td>
                   <td className="py-2 px-3">{r.meters.toLocaleString()}</td>
+                  <td className="py-2 px-3">{r.picks.toLocaleString()}</td>
                   <td className="py-2 px-3">{r.runMinutes.toLocaleString()}</td>
                   <td className="py-2 px-3">{r.stopMinutes.toLocaleString()}</td>
+                  <td className="py-2 px-3">{r.offlineMinutes.toLocaleString()}</td>
                   {STOP_SERIES.map((s) => (
                     <td key={s.key} className="py-2 px-3">{r.stops[s.key]}</td>
                   ))}
+                  <td className="py-2 px-3">{r.failedStarts}</td>
                 </tr>
               ))}
             </tbody>
@@ -164,6 +179,32 @@ export const TrendCharts: React.FC<{ rows: Row[]; bucket: TrendBucket; showTable
               <Line dataKey="efficiencyPct" stroke={BLUE} strokeWidth={2} dot={false} activeDot={{ r: 4, stroke: '#fff', strokeWidth: 2 }} isAnimationActive={false} />
             </LineChart>
           </ChartCard>
+
+          <div className="lg:col-span-2">
+            <ChartCard
+              title={`Running, stopped and offline time by ${noun}`}
+              note={
+                <ul className="flex flex-wrap gap-x-3 text-[11px] text-slate-600">
+                  {TIME_SERIES.map((s) => (
+                    <li key={s.key} className="flex items-center gap-1">
+                      <span className="w-2.5 h-2.5 rounded-sm" style={{ background: s.color }} />
+                      {s.label}
+                    </li>
+                  ))}
+                </ul>
+              }
+            >
+              <BarChart data={rows} margin={margin}>
+                <CartesianGrid vertical={false} stroke={GRID} />
+                <XAxis {...xAxis} />
+                <YAxis {...yAxis} tickFormatter={(v: number) => `${Number.isInteger(v / 60) ? v / 60 : (v / 60).toFixed(1)} h`} />
+                <Tooltip cursor={{ fill: '#f1f5f9' }} content={<ChartTooltip metrics={TIME_METRICS} />} />
+                {TIME_SERIES.map((s) => (
+                  <Bar key={s.key} dataKey={s.key} stackId="time" fill={s.color} stroke="#fff" strokeWidth={1} maxBarSize={24} isAnimationActive={false} />
+                ))}
+              </BarChart>
+            </ChartCard>
+          </div>
 
           <ChartCard title={`Average RPM while running, by ${noun}`}>
             <LineChart data={rows} margin={margin}>

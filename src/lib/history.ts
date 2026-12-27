@@ -6,7 +6,7 @@ import type { StopRecord, TrendPoint, TrendRange } from '@/types/history';
 import { getHours, getStops, HOUR_MS } from './localHistory';
 import { getLocalStoreSnapshot } from './localStore';
 import { bucketsBetween, bucketStart, type HistoryBucket } from './shifts';
-import type { LoomTotals } from '@/types/history';
+import type { LoggerDay, LoomTotals } from '@/types/history';
 
 const DAY_MS = 24 * HOUR_MS;
 /** Production days start at 08:00 PKT = 03:00 UTC. Must match loom_trend() in migration 010. */
@@ -21,6 +21,7 @@ interface TrendRow {
   bucket_start: string;
   run_ms: number;
   stop_ms: number;
+  offline_ms?: number;
   picks: number;
   meters: number;
   rpm_run_ms: number;
@@ -28,6 +29,7 @@ interface TrendRow {
   stops_filling: number;
   stops_selvedge: number;
   stops_other: number;
+  failed_starts?: number;
 }
 
 /** Bucket start times for a range, oldest first; the last one is still in progress. */
@@ -51,12 +53,14 @@ function toPoint(start: number, r: TrendRow | undefined): TrendPoint {
     picks: Number(r?.picks ?? 0),
     runMinutes: Math.round(run / 60_000),
     stopMinutes: Math.round(stop / 60_000),
+    offlineMinutes: Math.round(Number(r?.offline_ms ?? 0) / 60_000),
     stops: {
       WARP: Number(r?.stops_warp ?? 0),
       FILLING: Number(r?.stops_filling ?? 0),
       SELVEDGE: Number(r?.stops_selvedge ?? 0),
       OTHER: Number(r?.stops_other ?? 0),
     },
+    failedStarts: Number(r?.failed_starts ?? 0),
   };
 }
 
@@ -171,6 +175,48 @@ export async function readHistory(
       delete totals.start;
       return { machineId: r.machine_id, ...(totals as Omit<TrendPoint, 'start'>) };
     }),
+  };
+}
+
+interface LoggerRow {
+  day_start: string;
+  machine_id: string;
+  messages: number;
+  hours_with_data: number;
+  restarts: number;
+  max_backlog: number | null;
+  clock_synced_pct: number | null;
+  firmware: string | null;
+  ip_address: string | null;
+  last_error: string | null;
+}
+
+/** Daily logger health. Cloud mode only: LAN mode does not keep the message log. */
+export async function readLoggerHealth(
+  supabase: SupabaseClient | null,
+  q: { fromMs: number; toMs: number; machineId: string | null },
+): Promise<{ days: LoggerDay[]; available: boolean }> {
+  if (!supabase) return { days: [], available: false };
+  const { data, error } = await supabase.rpc('logger_health_daily', {
+    p_from: new Date(q.fromMs).toISOString(),
+    p_to: new Date(q.toMs).toISOString(),
+    p_machine_id: q.machineId,
+  });
+  if (error) throw error;
+  return {
+    available: true,
+    days: ((data ?? []) as LoggerRow[]).map((r) => ({
+      day: r.day_start,
+      machineId: r.machine_id,
+      messages: Number(r.messages),
+      hoursWithData: Number(r.hours_with_data),
+      restarts: Number(r.restarts),
+      maxBacklog: r.max_backlog === null ? null : Number(r.max_backlog),
+      clockSyncedPct: r.clock_synced_pct === null ? null : Number(r.clock_synced_pct),
+      firmware: r.firmware,
+      ipAddress: r.ip_address,
+      lastError: r.last_error,
+    })),
   };
 }
 

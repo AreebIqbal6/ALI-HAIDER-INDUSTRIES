@@ -14,7 +14,11 @@ export interface TrendPoint {
   picks: number;
   runMinutes: number;
   stopMinutes: number;
+  /** Time the logger was not reporting (no power or no network). */
+  offlineMinutes: number;
   stops: StopCounts;
+  /** Start attempts that stopped again within a few picks (from stops that began in this bucket). */
+  failedStarts: number;
 }
 
 export interface TrendResponse {
@@ -32,7 +36,9 @@ export interface LoomTotals {
   picks: number;
   runMinutes: number;
   stopMinutes: number;
+  offlineMinutes: number;
   stops: StopCounts;
+  failedStarts: number;
 }
 
 export interface HistoryResponse {
@@ -45,6 +51,27 @@ export interface HistoryResponse {
   points: TrendPoint[];
   /** Per-loom totals for the whole period (empty when one loom was asked for). */
   looms: LoomTotals[];
+}
+
+/** One loom's logger on one production day (from the logger's own reports, kept 30 days). */
+export interface LoggerDay {
+  day: string;
+  machineId: string;
+  messages: number;
+  hoursWithData: number;
+  restarts: number;
+  maxBacklog: number | null;
+  clockSyncedPct: number | null;
+  firmware: string | null;
+  ipAddress: string | null;
+  lastError: string | null;
+}
+
+export interface LoggerHealthResponse {
+  success: true;
+  days: LoggerDay[];
+  /** false in LAN mode, where the message log is not kept. */
+  available: boolean;
 }
 
 export interface StopRecord {

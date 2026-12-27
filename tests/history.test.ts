@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 import { GET as getReport } from '@/app/api/history/report/route';
 import { GET as getStops } from '@/app/api/history/stops/route';
+import { GET as getLogger } from '@/app/api/history/logger/route';
 import { clearAllLooms, updateLoomTelemetry } from '@/lib/localStore';
 import { bucketStart, bucketsBetween, shiftOf } from '@/lib/shifts';
 import { csvCell } from '@/lib/csv';
@@ -89,6 +90,16 @@ describe('production history (LAN mode)', () => {
       await getStops(get('/api/history/stops?from=2026-12-25T03:00:00.000Z&to=2026-12-26T03:00:00.000Z'))
     ).json()) as StopsResponse;
     expect(before.stops).toHaveLength(0);
+  });
+
+  it('reports offline time and failed starts as zero in LAN mode, and logger health as cloud-only', async () => {
+    weave('PIC-1', T0, 5);
+    const r = await report({ from: '2026-12-25T03:00:00.000Z', to: '2026-12-27T03:00:00.000Z', bucket: 'day' });
+    expect(r.points[0]).toMatchObject({ offlineMinutes: 0, failedStarts: 0 });
+    expect(r.looms[0]).toMatchObject({ machineId: 'PIC-1', offlineMinutes: 0, failedStarts: 0 });
+    const res = await getLogger(get('/api/history/logger?from=2026-12-25T03:00:00.000Z&to=2026-12-27T03:00:00.000Z'));
+    expect(await res.json()).toMatchObject({ success: true, available: false, days: [] });
+    expect((await getLogger(get('/api/history/logger?from=2026-01-01T00:00:00.000Z&to=2026-12-27T00:00:00.000Z'))).status).toBe(400);
   });
 
   it('neutralises spreadsheet formulas in CSV exports', () => {
