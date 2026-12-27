@@ -260,8 +260,8 @@ export async function readStops(
   supabase: SupabaseClient | null,
   opts: { machineId: string | null; fromMs: number; toMs?: number; limit: number },
 ): Promise<StopRecord[]> {
-  const toMs = opts.toMs ?? Number.POSITIVE_INFINITY;
   if (!supabase) {
+    const toMs = opts.toMs ?? Number.POSITIVE_INFINITY;
     return getStops(opts.fromMs, opts.machineId, Number.MAX_SAFE_INTEGER)
       .filter((s) => Date.parse(s.start) < toMs)
       .slice(0, opts.limit);
@@ -270,9 +270,11 @@ export async function readStops(
     .from('downtime_logs')
     .select('id, machine_id, stop_category, downtime_start, downtime_end, duration_ms, operator_reason, acknowledged_by, technician_notes')
     .gte('downtime_start', new Date(opts.fromMs).toISOString())
-    .lt('downtime_start', new Date(Math.min(toMs, 8.64e15)).toISOString())
     .order('downtime_start', { ascending: false })
     .limit(opts.limit);
+  if (opts.toMs !== undefined) {
+    query = query.lt('downtime_start', new Date(opts.toMs).toISOString());
+  }
   if (opts.machineId) query = query.eq('machine_id', opts.machineId);
   const { data, error } = await query;
   if (error) throw error;

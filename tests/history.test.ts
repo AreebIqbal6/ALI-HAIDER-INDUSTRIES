@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { NextRequest } from 'next/server';
 import { GET as getReport } from '@/app/api/history/report/route';
 import { GET as getStops } from '@/app/api/history/stops/route';
 import { GET as getLogger } from '@/app/api/history/logger/route';
+import { readStops } from '@/lib/history';
 import { clearAllLooms, updateLoomTelemetry } from '@/lib/localStore';
 import { bucketStart, bucketsBetween, shiftOf } from '@/lib/shifts';
 import { csvCell } from '@/lib/csv';
@@ -106,5 +108,51 @@ describe('production history (LAN mode)', () => {
     expect(csvCell('=HYPERLINK("x")')).toBe(`"'=HYPERLINK(""x"")"`);
     expect(csvCell(-12.5)).toBe('-12.5');
     expect(csvCell('Loom 1, line 2')).toBe('"Loom 1, line 2"');
+  });
+});
+
+describe('readStops (cloud Supabase query bounds)', () => {
+  function makeMockSupabase() {
+    const calls = {
+      gte: [] as Array<[string, string]>,
+      lt: [] as Array<[string, string]>,
+      eq: [] as Array<[string, string]>,
+    };
+    const builder = {
+      select: () => builder,
+      gte: (col: string, val: string) => { calls.gte.push([col, val]); return builder; },
+      lt: (col: string, val: string) => { calls.lt.push([col, val]); return builder; },
+      eq: (col: string, val: string) => { calls.eq.push([col, val]); return builder; },
+      order: () => builder,
+      limit: () => builder,
+      then: (resolve: (v: { data: unknown[]; error: null }) => void) => resolve({ data: [], error: null }),
+    };
+    const client = { from: () => builder } as unknown as SupabaseClient;
+    return { client, calls };
+  }
+
+  it('omits the upper downtime_start bound when toMs is unset (avoids Postgres 22009)', async () => {
+    const { client, calls } = makeMockSupabase();
+    await readStops(client, {
+      machineId: 'PIC-123456789',
+      fromMs: Date.parse('2026-12-26T00:00:00Z'),
+      limit: 50,
+    });
+    expect(calls.gte).toEqual([['downtime_start', '2026-12-26T00:00:00.000Z']]);
+    expect(calls.lt).toEqual([]);
+    expect(calls.eq).toEqual([['machine_id', 'PIC-123456789']]);
+  });
+
+  it('applies the upper downtime_start bound when toMs is explicitly set', async () => {
+    const { client, calls } = makeMockSupabase();
+    await readStops(client, {
+      machineId: null,
+      fromMs: Date.parse('2026-12-26T00:00:00Z'),
+      toMs: Date.parse('2026-12-27T00:00:00Z'),
+      limit: 50,
+    });
+    expect(calls.gte).toEqual([['downtime_start', '2026-12-26T00:00:00.000Z']]);
+    expect(calls.lt).toEqual([['downtime_start', '2026-12-27T00:00:00.000Z']]);
+    expect(calls.eq).toEqual([]);
   });
 });
