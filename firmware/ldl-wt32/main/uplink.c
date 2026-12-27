@@ -186,6 +186,32 @@ static void uplink_task(void *arg)
         }
         snprintf(url, sizeof(url), "%s%s", cfg.url, INGEST_PATH);
 
+        if (!timesync_known()) {
+            /* Learn the time first (empty batch -> serverTime), so nothing recorded this session
+             * is sent with a 1970 timestamp; the server refuses those. */
+            const int blen = snprintf(s_body, sizeof(s_body), "{\"deviceId\":\"%s\",\"envelopes\":[]}", st.device_id);
+            const int64_t t0 = esp_timer_get_time();
+            http_result_t probe = post(url, cfg.token, s_body, blen);
+            int64_t server_ms = -1;
+            if (probe.status == 200 && probe.resp &&
+                ldl_batch_parse_response(probe.resp, &server_ms, s_results, LDL_MAX_BATCH) >= 0 && server_ms > 0) {
+                timesync_server_time(server_ms, (esp_timer_get_time() - t0) / 1000);
+            }
+            free(probe.resp);
+            esp_task_wdt_reset();
+            if (!timesync_known()) {
+                memset(cfg.token, 0, sizeof(cfg.token));
+                const uint32_t wait_ms = probe.status == 401 || probe.status == 403 ? AUTH_PAUSE_MS : ldl_backoff_ms(attempt++);
+                set_result(probe.status, "clock not known yet, retry in %us", (unsigned)(wait_ms / 1000));
+                const int64_t until = esp_timer_get_time() + (int64_t)wait_ms * 1000;
+                while (esp_timer_get_time() < until) {
+                    vTaskDelay(pdMS_TO_TICKS(1000));
+                    esp_task_wdt_reset();
+                }
+                continue;
+            }
+        }
+
         int len = 0;
         int n = store_build_batch(s_body, sizeof(s_body), &len, st.device_id, s_ents, max_batch);
         if (n == 0) {

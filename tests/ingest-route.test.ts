@@ -193,6 +193,16 @@ describe('result mapping', () => {
     expect(store.calls).toHaveLength(0);
   });
 
+  it('rejects messages recorded before the logger knew the time (1970), and keeps the rest', async () => {
+    const body = load('batch_request.json');
+    body.envelopes[0].ts = '1970-01-01T00:01:15.000Z';
+    body.envelopes[2].data.windowStart = '1970-01-01T00:01:00.000Z';
+    const json = await (await handle(req(body))).json();
+    expect(json.results.map((r: { status: string }) => r.status)).toEqual(['rejected', 'stored', 'rejected', 'stored']);
+    expect(json.results[0].reason).toContain('device clock was not set');
+    expect(store.calls).toHaveLength(2);
+  });
+
   it('rejects invalid envelopes individually and keeps the rest', async () => {
     const good = load('counters.json');
     const bad = { ...load('state.json'), seq: 0 };

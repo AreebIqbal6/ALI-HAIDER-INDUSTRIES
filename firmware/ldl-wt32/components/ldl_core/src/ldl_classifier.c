@@ -1,4 +1,5 @@
 #include "ldl_classifier.h"
+#include "ldl_util.h"
 
 #include <string.h>
 
@@ -34,7 +35,7 @@ void ldl_cls_state(const ldl_cls_t *c, ldl_state_data_t *out)
     if (!out->running) {
         memcpy(out->stop_id, c->stop_id, LDL_UUID_LEN);
     }
-    out->since_ms = ldl_cls_wall(c, c->since_us);
+    out->since_ms = !out->running && c->resumed_since_ms ? c->resumed_since_ms : ldl_cls_wall(c, c->since_us);
     out->rpm = out->running ? c->rpm : 0.0;
     out->picks_total = c->picks_total;
 }
@@ -171,6 +172,13 @@ static void confirm_run(ldl_cls_t *c, int64_t now_us)
     memcpy(m.u.stop_ended.stop_id, c->stop_id, LDL_UUID_LEN);
     m.u.stop_ended.cat = c->cat;
     m.u.stop_ended.duration_ms = (c->attempt_us - c->stop_us) / 1000;
+    if (c->resumed_since_ms) {
+        /* the stop began before a restart: measure it on the wall clock when that is plausible */
+        const int64_t wall_ms = ldl_cls_wall(c, c->attempt_us) - c->resumed_since_ms;
+        if (wall_ms > m.u.stop_ended.duration_ms) {
+            m.u.stop_ended.duration_ms = wall_ms;
+        }
+    }
     m.u.stop_ended.failed_attempts = c->failed_attempts;
     m.u.stop_ended.picks_total = c->attempt_picks;
     emit(c, &m);
@@ -182,6 +190,7 @@ static void confirm_run(ldl_cls_t *c, int64_t now_us)
     c->cat = LDL_CAT_NONE;
     c->failed_attempts = 0;
     c->boot_stop = false;
+    c->resumed_since_ms = 0;
     emit_state(c, now_us);
 }
 
@@ -200,6 +209,7 @@ static void begin_stop(ldl_cls_t *c, int64_t t_us)
     c->failed_attempts = 0;
     c->attempt_active = false;
     c->boot_stop = false;
+    c->resumed_since_ms = 0;
     c->cat = LDL_CAT_NONE;
     if (c->hal.uuid) {
         c->hal.uuid(c->hal.ctx, c->stop_id, ldl_cls_wall(c, t_us));
@@ -290,6 +300,12 @@ void ldl_cls_restore(ldl_cls_t *c, uint64_t picks_total, uint64_t run_ms, uint64
 
 void ldl_cls_start(ldl_cls_t *c, int64_t now_us, int64_t wall_ms, const bool levels[LDL_IN_COUNT])
 {
+    ldl_cls_start_resume(c, now_us, wall_ms, levels, NULL);
+}
+
+void ldl_cls_start_resume(ldl_cls_t *c, int64_t now_us, int64_t wall_ms, const bool levels[LDL_IN_COUNT],
+                          const ldl_cls_resume_t *resume)
+{
     c->mono_ref_us = now_us;
     c->wall_ref_ms = wall_ms;
     for (int i = 0; i < LDL_IN_COUNT; i++) {
@@ -306,6 +322,18 @@ void ldl_cls_start(ldl_cls_t *c, int64_t now_us, int64_t wall_ms, const bool lev
     if (c->level[LDL_IN_STRT]) {
         c->phase = LDL_PHASE_RUNNING;
         c->since_us = now_us;
+        emit_state(c, now_us);
+        return;
+    }
+    if (resume && resume->stop_id[0]) {
+        /* Still stopped after a restart: the same stop continues. */
+        c->phase = LDL_PHASE_STOPPED;
+        memcpy(c->stop_id, resume->stop_id, LDL_UUID_LEN);
+        c->cat = resume->cat;
+        c->stop_us = now_us;
+        c->since_us = now_us;
+        c->boot_stop = true;
+        c->resumed_since_ms = resume->since_ms >= LDL_CLOCK_VALID_MS ? resume->since_ms : 0;
         emit_state(c, now_us);
         return;
     }
@@ -385,7 +413,15 @@ void ldl_cls_tick(ldl_cls_t *c, int64_t now_us, int64_t wall_ms, uint64_t picks_
     const int64_t expected = ldl_cls_wall(c, now_us);
     const int64_t step = wall_ms - expected;
     account(c, now_us);
-    if (step > STEP_THRESHOLD_MS || step < -STEP_THRESHOLD_MS) {
+    const int64_t w = c->cfg.window_ms;
+    if ((step > STEP_THRESHOLD_MS || step < -STEP_THRESHOLD_MS) && floor_div(wall_ms, w) * w == c->win_start_ms) {
+        /* Clock adjusted but still inside the same minute: keep counting into it (closing and
+         * reopening it would send two counters with the same windowStart). */
+        c->mono_ref_us = now_us;
+        c->wall_ref_ms = wall_ms;
+        c->win_end_us = now_us + (c->win_start_ms + w - wall_ms) * 1000;
+        c->win_start_us = c->win_end_us - w * 1000;
+    } else if (step > STEP_THRESHOLD_MS || step < -STEP_THRESHOLD_MS) {
         /* Wall clock stepped (SNTP / server time). Close early and realign. */
         close_window(c, c->win_start_ms + (now_us - c->win_start_us) / 1000);
         c->mono_ref_us = now_us;

@@ -40,6 +40,15 @@ bool timesync_synced(void)
     return s_synced;
 }
 
+bool timesync_known(void)
+{
+    bool known;
+    taskENTER_CRITICAL(&s_mux);
+    known = s_synced || s_have_offset;
+    taskEXIT_CRITICAL(&s_mux);
+    return known;
+}
+
 int64_t timesync_now_ms(bool *synced)
 {
     if (s_synced) {

@@ -336,8 +336,69 @@ static void test_periodic_state_and_clock_step(void)
     TEST_ASSERT_TRUE(s.cls.win_start_ms > k->window_end_ms + 3500000);
 }
 
+static void sim_init_resume(sim_t *s, const ldl_cls_resume_t *r)
+{
+    memset(s, 0, sizeof(*s));
+    ldl_cls_config_t cfg = LDL_CLS_CONFIG_DEFAULT;
+    ldl_cls_hal_t hal = {.ctx = s, .uuid = hal_uuid, .emit = hal_emit};
+    ldl_cls_init(&s->cls, &cfg, &hal);
+    s->now_us = 1000000;
+    s->wall0_ms = WALL_09_16 - 2000;
+    s->picks = 1000;
+    ldl_cls_restore(&s->cls, s->picks, 0, 0);
+    bool lv[LDL_IN_COUNT] = {0};
+    ldl_cls_start_resume(&s->cls, s->now_us, wall(s), lv, r);
+    s->next_pick_us = s->now_us + 66667;
+}
+
+static void test_restart_while_stopped_continues_the_stop(void)
+{
+    ldl_cls_resume_t r = {.cat = LDL_CAT_WARP, .since_ms = WALL_09_16 - 600000}; /* stopped 10 min ago */
+    strcpy(r.stop_id, "0193c8a2-5f10-7a3b-9c4d-1a2b3c4d5e01");
+    sim_t s;
+    sim_init_resume(&s, &r);
+    TEST_ASSERT_EQUAL_INT(0, count_type(&s, LDL_MSG_STOP_STARTED)); /* no new stop */
+    const ldl_msg_t *st = find(&s, LDL_MSG_STATE, 0);
+    TEST_ASSERT_NOT_NULL(st);
+    TEST_ASSERT_FALSE(st->u.state.running);
+    TEST_ASSERT_EQUAL_STRING(r.stop_id, st->u.state.stop_id);
+    TEST_ASSERT_EQUAL_INT64(r.since_ms, st->u.state.since_ms);
+
+    /* loom restarts: the original stop ends, with its full length */
+    sim_run(&s, 3000000, false, 66667);
+    sim_edge(&s, LDL_IN_STRT, true);
+    sim_run(&s, 2000000, true, 66667);
+    const ldl_msg_t *end = find(&s, LDL_MSG_STOP_ENDED, 0);
+    TEST_ASSERT_NOT_NULL(end);
+    TEST_ASSERT_EQUAL_STRING(r.stop_id, end->u.stop_ended.stop_id);
+    /* resumed 10 min before 09:16:00, restart at 09:15:59, running again 3 s later */
+    TEST_ASSERT_INT64_WITHIN(100, 602000, end->u.stop_ended.duration_ms);
+    /* the restart was not counted as a stop */
+    sim_run(&s, 60000000, true, 66667);
+    TEST_ASSERT_EQUAL_UINT32(0, find(&s, LDL_MSG_COUNTERS, 0)->u.counters.stops[LDL_CAT_WARP]);
+}
+
+static void test_small_clock_step_keeps_the_same_minute(void)
+{
+    sim_t s;
+    sim_init(&s, true, 60000);
+    sim_run(&s, 20000000, true, 66667); /* 09:16:19 */
+    s.wall0_ms += 3000;                 /* +3 s correction, same minute */
+    sim_run(&s, 50000000, true, 66667); /* past 09:17 */
+    int windows_0916 = 0;
+    for (int i = 0; i < s.n_out; i++) {
+        windows_0916 += s.out[i].type == LDL_MSG_COUNTERS && s.out[i].u.counters.window_start_ms == WALL_09_16;
+    }
+    TEST_ASSERT_EQUAL_INT(1, windows_0916);
+    const ldl_counters_t *k = &find(&s, LDL_MSG_COUNTERS, 1)->u.counters;
+    TEST_ASSERT_EQUAL_INT64(WALL_09_16, k->window_start_ms);
+    TEST_ASSERT_EQUAL_INT64(60000, k->window_end_ms - k->window_start_ms);
+}
+
 void run_classifier_tests(void)
 {
+    RUN_TEST(test_restart_while_stopped_continues_the_stop);
+    RUN_TEST(test_small_clock_step_keeps_the_same_minute);
     RUN_TEST(test_boot_running_emits_state);
     RUN_TEST(test_warp_stop);
     RUN_TEST(test_filling_beats_warp);

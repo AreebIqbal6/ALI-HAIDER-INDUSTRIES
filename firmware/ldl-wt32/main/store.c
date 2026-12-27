@@ -15,6 +15,8 @@
 #include "app.h"
 #include "ldl_contract.h"
 #include "ldl_outbox.h"
+#include "ldl_util.h"
+#include "timesync.h"
 
 static const char *TAG = "store";
 
@@ -214,6 +216,10 @@ int store_build_batch(char *buf, int cap, int *len, const char *device_id, store
     if (!tmp) {
         return 0;
     }
+    /* Messages recorded this session before the clock was known carry time since power-on
+     * (1970). Once the clock is known, power-on time = now - uptime, so they can be corrected. */
+    const bool clock_known = timesync_known();
+    const int64_t power_on_ms = timesync_now_ms(NULL) - esp_timer_get_time() / 1000;
     int used = ldl_batch_begin(buf, cap, device_id);
     int n = 0;
     xSemaphoreTake(s_lock, portMAX_DELAY);
@@ -221,6 +227,9 @@ int store_build_batch(char *buf, int cap, int *len, const char *device_id, store
     bool have = ldl_outbox_first(&s_outbox, &it);
     while (have && n < max && used > 0) {
         int rl = ldl_outbox_read(&s_outbox, &it, tmp, LDL_OUTBOX_MAX_PAYLOAD + 1);
+        if (rl > 0 && clock_known && it.boot_id == s_boot_id) {
+            ldl_shift_unset_times(tmp, rl, power_on_ms);
+        }
         if (rl > 0 && ldl_contract_msg_id(tmp, ents[n].msg_id)) {
             int u2 = ldl_batch_add(buf, cap, used, n, tmp, it.boot_id != s_boot_id);
             if (u2 < 0) {

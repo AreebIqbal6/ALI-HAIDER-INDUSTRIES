@@ -18,3 +18,6 @@ int64_t timesync_now_ms(bool *synced);
 void timesync_server_time(int64_t server_ms, int64_t rtt_ms);
 
 bool timesync_synced(void);
+
+/** True once the wall clock is known: SNTP synced or a serverTime received. */
+bool timesync_known(void);
