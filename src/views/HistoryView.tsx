@@ -5,9 +5,9 @@ import { Download } from 'lucide-react';
 import { useTelemetry } from '@/contexts/TelemetryContext';
 import { useApiData } from '@/hooks/useApiData';
 import { downloadCsv } from '@/lib/csv';
-import { toDateInput } from '@/lib/format';
+import { formatDay, toDateInput } from '@/lib/format';
 import { bucketStart, productionDayStart, type HistoryBucket } from '@/lib/shifts';
-import type { HistoryResponse, TrendPoint } from '@/types/history';
+import type { HistoryResponse, LoggerHealthResponse, TrendPoint } from '@/types/history';
 import { buildTrendRows, STOP_SERIES, TrendCharts } from '@/components/trends/TrendCharts';
 import { StopHistory } from '@/components/trends/StopHistory';
 
@@ -56,11 +56,13 @@ function sum(points: TrendPoint[]) {
     (a, p) => ({
       run: a.run + p.runMinutes,
       stop: a.stop + p.stopMinutes,
+      offline: a.offline + p.offlineMinutes,
+      failed: a.failed + p.failedStarts,
       picks: a.picks + p.picks,
       meters: a.meters + p.meters,
       stops: a.stops + p.stops.WARP + p.stops.FILLING + p.stops.SELVEDGE + p.stops.OTHER,
     }),
-    { run: 0, stop: 0, picks: 0, meters: 0, stops: 0 },
+    { run: 0, stop: 0, offline: 0, failed: 0, picks: 0, meters: 0, stops: 0 },
   );
   return { ...t, efficiency: t.run + t.stop > 0 ? Math.round((t.run / (t.run + t.stop)) * 1000) / 10 : null };
 }
@@ -110,6 +112,16 @@ export const HistoryView: React.FC = () => {
     120_000,
   );
 
+  const loggerParams = new URLSearchParams({ from: new Date(fromMs).toISOString(), to: new Date(toMs).toISOString() });
+  if (machineId) loggerParams.set('machineId', machineId);
+  const logger = useApiData<LoggerHealthResponse>(
+    invalid || tooLong || days > 93 ? '' : `/api/history/logger?${loggerParams}`,
+    300_000,
+  );
+  const loggerDays = (logger.data?.days ?? []).filter(
+    (d) => !scope.startsWith('line:') || String(looms[d.machineId]?.lineNumber) === scope.slice(5),
+  );
+
   const rows = useMemo(
     () => (data ? buildTrendRows(data.points, data.bucket, data.open) : []),
     [data],
@@ -119,19 +131,25 @@ export const HistoryView: React.FC = () => {
   const loomRows = [...(data?.looms ?? [])].sort(
     (a, b) => (looms[a.machineId]?.loomNumber ?? 9999) - (looms[b.machineId]?.loomNumber ?? 9999),
   );
+  const exportLogger = () =>
+    downloadCsv(`logger-health-${periodName}.csv`, [
+      ['Day', 'Loom', 'Messages', 'Hours with data', 'Restarts', 'Most unsent messages', 'Clock known %', 'Firmware', 'IP', 'Last error'],
+      ...loggerDays.map((d) => [formatDay(d.day), loomName(d.machineId), d.messages, d.hoursWithData, d.restarts, d.maxBacklog, d.clockSyncedPct, d.firmware, d.ipAddress, d.lastError]),
+    ]);
   const periodName = `${toDateInput(fromMs)}_to_${toDateInput(toMs - 1)}`;
 
   const exportPeriods = () =>
     downloadCsv(`production-${periodName}.csv`, [
-      ['Period', 'Efficiency %', 'Average RPM', 'Metres', 'Picks', 'Run min', 'Stop min', ...STOP_SERIES.map((s) => `${s.label} stops`)],
-      ...rows.map((r) => [r.title, r.efficiencyPct, r.rpmAvg, r.meters, r.picks, r.runMinutes, r.stopMinutes, ...STOP_SERIES.map((s) => r.stops[s.key])]),
+      ['Period', 'Efficiency %', 'Average RPM', 'Metres', 'Picks', 'Run min', 'Stop min', 'Offline min', ...STOP_SERIES.map((s) => `${s.label} stops`), 'Failed starts'],
+      ...rows.map((r) => [r.title, r.efficiencyPct, r.rpmAvg, r.meters, r.picks, r.runMinutes, r.stopMinutes, r.offlineMinutes, ...STOP_SERIES.map((s) => r.stops[s.key]), r.failedStarts]),
     ]);
   const exportLooms = () =>
     downloadCsv(`production-per-loom-${periodName}.csv`, [
-      ['Loom', 'Machine ID', 'Efficiency %', 'Average RPM', 'Metres', 'Picks', 'Run h', 'Stop h', ...STOP_SERIES.map((s) => `${s.label} stops`)],
+      ['Loom', 'Machine ID', 'Efficiency %', 'Average RPM', 'Metres', 'Picks', 'Run h', 'Stop h', 'Offline h', ...STOP_SERIES.map((s) => `${s.label} stops`), 'Failed starts'],
       ...loomRows.map((l) => [
         loomName(l.machineId), l.machineId, l.efficiencyPct, l.rpmAvg, l.meters, l.picks,
-        (l.runMinutes / 60).toFixed(1), (l.stopMinutes / 60).toFixed(1), ...STOP_SERIES.map((s) => l.stops[s.key]),
+        (l.runMinutes / 60).toFixed(1), (l.stopMinutes / 60).toFixed(1), (l.offlineMinutes / 60).toFixed(1),
+        ...STOP_SERIES.map((s) => l.stops[s.key]), l.failedStarts,
       ]),
     ]);
 
@@ -222,14 +240,16 @@ export const HistoryView: React.FC = () => {
         </p>
       )}
 
-      <dl className={`grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 sm:gap-3 ${isStale ? 'opacity-50' : ''}`}>
+      <dl className={`grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3 ${isStale ? 'opacity-50' : ''}`}>
         {[
           ['Efficiency', total.efficiency !== null ? `${total.efficiency}%` : '—'],
           ['Metres woven', `${Math.round(total.meters).toLocaleString()} m`],
           ['Picks', total.picks.toLocaleString()],
           ['Running time', hoursText(total.run)],
           ['Stopped time', hoursText(total.stop)],
+          ['Offline (no data)', hoursText(total.offline)],
           ['Stops', total.stops.toLocaleString()],
+          ['Failed start attempts', total.failed.toLocaleString()],
         ].map(([label, value]) => (
           <div key={label} className="bg-white p-3.5 rounded-xl border border-slate-200/90 shadow-sm">
             <dt className="text-xs font-medium text-slate-500">{label}</dt>
@@ -263,7 +283,7 @@ export const HistoryView: React.FC = () => {
           <table className="w-full text-left text-xs min-w-[760px]">
             <thead className="bg-slate-50 text-slate-600 text-[11px] border-y border-slate-200">
               <tr>
-                {['Loom', 'Efficiency', 'Avg RPM', 'Metres', 'Picks', 'Run', 'Stopped', ...STOP_SERIES.map((s) => s.label)].map((h) => (
+                {['Loom', 'Efficiency', 'Avg RPM', 'Metres', 'Picks', 'Run', 'Stopped', 'Offline', ...STOP_SERIES.map((s) => s.label), 'Failed starts'].map((h) => (
                   <th key={h} className="py-2 px-3 font-medium">{h}</th>
                 ))}
               </tr>
@@ -287,13 +307,78 @@ export const HistoryView: React.FC = () => {
                   <td className="py-2 px-3">{l.picks.toLocaleString()}</td>
                   <td className="py-2 px-3">{hoursText(l.runMinutes)}</td>
                   <td className="py-2 px-3">{hoursText(l.stopMinutes)}</td>
+                  <td className="py-2 px-3">{hoursText(l.offlineMinutes)}</td>
                   {STOP_SERIES.map((s) => (
                     <td key={s.key} className="py-2 px-3">{l.stops[s.key]}</td>
                   ))}
+                  <td className="py-2 px-3">{l.failedStarts}</td>
                 </tr>
               ))}
             </tbody>
           </table>
+        </section>
+      )}
+
+      {!invalid && !tooLong && days <= 93 && (
+        <section aria-label="Logger health" className="bg-white rounded-xl border border-slate-200/90 shadow-sm overflow-x-auto">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-3 pt-3 pb-2">
+            <div>
+              <h2 className="text-sm font-semibold text-slate-800">Logger health per day</h2>
+              <p className="text-[11px] text-slate-500">
+                From the loggers&apos; own reports, kept for the last 30 days. Restarts usually mean a power problem.
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={loggerDays.length === 0}
+              onClick={exportLogger}
+              className="inline-flex items-center gap-1.5 px-3 min-h-[34px] rounded-lg border border-slate-300 bg-white text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer disabled:opacity-50"
+            >
+              <Download size={13} /> CSV
+            </button>
+          </div>
+          {logger.error ? (
+            <p role="alert" className="mx-3 mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700">
+              Logger health could not be loaded: {logger.error}
+            </p>
+          ) : (
+            <table className="w-full text-left text-xs min-w-[760px]">
+              <thead className="bg-slate-50 text-slate-600 text-[11px] border-y border-slate-200">
+                <tr>
+                  {['Day', 'Loom', 'Messages', 'Hours with data', 'Restarts', 'Most unsent', 'Clock known', 'Firmware', 'IP', 'Last error'].map((h) => (
+                    <th key={h} className="py-2 px-3 font-medium">{h}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 text-slate-700 tabular-nums">
+                {loggerDays.map((d) => (
+                  <tr key={`${d.day}-${d.machineId}`}>
+                    <td className="py-2 px-3 whitespace-nowrap">{formatDay(d.day)}</td>
+                    <td className="py-2 px-3 font-medium text-slate-900 whitespace-nowrap">{loomName(d.machineId)}</td>
+                    <td className="py-2 px-3">{d.messages.toLocaleString()}</td>
+                    <td className="py-2 px-3">{d.hoursWithData}</td>
+                    <td className={`py-2 px-3 ${d.restarts > 2 ? 'font-semibold text-red-700' : ''}`}>{d.restarts}</td>
+                    <td className="py-2 px-3">{d.maxBacklog ?? '—'}</td>
+                    <td className="py-2 px-3">{d.clockSyncedPct !== null ? `${d.clockSyncedPct}%` : '—'}</td>
+                    <td className="py-2 px-3 whitespace-nowrap">{d.firmware ?? '—'}</td>
+                    <td className="py-2 px-3">{d.ipAddress ?? '—'}</td>
+                    <td className="py-2 px-3 text-slate-500">{d.lastError ?? '—'}</td>
+                  </tr>
+                ))}
+                {loggerDays.length === 0 && (
+                  <tr>
+                    <td colSpan={10} className="py-6 text-center text-slate-500">
+                      {!logger.data
+                        ? 'Loading logger health...'
+                        : logger.data.available
+                          ? 'No logger reports in this period.'
+                          : 'Logger health is only kept in cloud mode.'}
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          )}
         </section>
       )}
 
