@@ -18,6 +18,7 @@
 #include "inputs.h"
 #include "led.h"
 #include "net.h"
+#include "portal.h"
 #include "statuspage.h"
 #include "store.h"
 #include "timesync.h"
@@ -58,6 +59,7 @@ void app_main(void)
     cfg_load();
     ldl_cfg_t cfg;
     cfg_get(&cfg);
+    const bool quick_power_on = portal_quick_power_on();
 
     const uint32_t boot_id = cfg_next_boot_id();
     char device_id[13];
@@ -96,13 +98,14 @@ void app_main(void)
                restored ? last.stop_ms : 0, !restored);
 
     if (net_init(hostname) != ESP_OK) {
-        app_set_error("ethernet init failed");
+        app_set_error("network init failed");
     }
     timesync_init(cfg.ntp);
     memset(cfg.token, 0, sizeof(cfg.token));
 #if CONFIG_LDL_STATUS_PAGE
     statuspage_start();
 #endif
+    portal_init(quick_power_on);
     cfg_console_start();
 
     /* health: once shortly after boot, then every interval */

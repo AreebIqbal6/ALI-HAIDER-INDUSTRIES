@@ -89,8 +89,29 @@ static void test_shift_unset_times(void)
     TEST_ASSERT_EQUAL_INT(0, ldl_shift_unset_times(msg, len, power_on)); /* idempotent */
 }
 
+static void test_form_value(void)
+{
+    char v[33];
+    const char *body = "net=wifi&ssid=Ali+Haider+Mill%201&pass=p%40ss%26word&empty=&token=abc";
+    TEST_ASSERT_TRUE(ldl_form_value(body, "ssid", v, sizeof(v)));
+    TEST_ASSERT_EQUAL_STRING("Ali Haider Mill 1", v);
+    TEST_ASSERT_TRUE(ldl_form_value(body, "pass", v, sizeof(v)));
+    TEST_ASSERT_EQUAL_STRING("p@ss&word", v);
+    TEST_ASSERT_TRUE(ldl_form_value(body, "empty", v, sizeof(v)));
+    TEST_ASSERT_EQUAL_STRING("", v);
+    TEST_ASSERT_TRUE(ldl_form_value(body, "token", v, sizeof(v)));
+    TEST_ASSERT_EQUAL_STRING("abc", v);
+    TEST_ASSERT_FALSE(ldl_form_value(body, "ss", v, sizeof(v)));     /* no prefix matches */
+    TEST_ASSERT_FALSE(ldl_form_value(body, "missing", v, sizeof(v)));
+    char small[4];
+    TEST_ASSERT_FALSE(ldl_form_value(body, "ssid", small, sizeof(small))); /* does not fit */
+    TEST_ASSERT_TRUE(ldl_form_value("a=%zz", "a", v, sizeof(v)));          /* bad escape kept literally */
+    TEST_ASSERT_EQUAL_STRING("%zz", v);
+}
+
 void run_util_tests(void)
 {
+    RUN_TEST(test_form_value);
     RUN_TEST(test_shift_unset_times);
     RUN_TEST(test_crc32_known_vector);
     RUN_TEST(test_iso_roundtrip);

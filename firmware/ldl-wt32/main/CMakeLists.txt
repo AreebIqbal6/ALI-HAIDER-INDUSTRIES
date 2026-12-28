@@ -6,6 +6,7 @@ idf_component_register(
          "led.c"
          "net.c"
          "ota.c"
+         "portal.c"
          "statuspage.c"
          "store.c"
          "timesync.c"

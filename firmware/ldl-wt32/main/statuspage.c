@@ -125,12 +125,20 @@ static esp_err_t get_root(httpd_req_t *req)
     return httpd_resp_send(req, PAGE, sizeof(PAGE) - 1);
 }
 
+static httpd_handle_t s_server;
+
+httpd_handle_t statuspage_server(void)
+{
+    return s_server;
+}
+
 void statuspage_start(void)
 {
     httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
     cfg.server_port = 80;
     cfg.stack_size = 6144;
-    cfg.max_uri_handlers = 4;
+    cfg.max_uri_handlers = 10; /* status page + setup portal */
+    cfg.lru_purge_enable = true;
     httpd_handle_t h = NULL;
     if (httpd_start(&h, &cfg) != ESP_OK) {
         ESP_LOGE(TAG, "httpd start failed");
@@ -140,5 +148,6 @@ void statuspage_start(void)
     const httpd_uri_t json = {.uri = "/status.json", .method = HTTP_GET, .handler = get_json};
     httpd_register_uri_handler(h, &root);
     httpd_register_uri_handler(h, &json);
+    s_server = h;
     ESP_LOGI(TAG, "status page on port 80");
 }

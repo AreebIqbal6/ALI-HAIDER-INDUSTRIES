@@ -31,6 +31,11 @@ static bool s_wifi;
 static char s_ssid[33];
 static esp_timer_handle_t s_reconnect;
 static uint32_t s_wifi_retries;
+static bool s_wifi_ready;
+static volatile bool s_hold;
+static volatile int64_t s_down_since_us;
+static esp_netif_t *s_sta_netif;
+static esp_netif_t *s_ap_netif;
 
 void net_device_id(char out[13])
 {
@@ -149,19 +154,33 @@ static void link_down(void)
 
 static void wifi_reconnect(void *arg)
 {
-    esp_wifi_connect();
+    if (s_wifi && !s_hold) {
+        esp_wifi_connect();
+    }
 }
 
 static void on_wifi_event(void *arg, esp_event_base_t base, int32_t id, void *data)
 {
     if (id == WIFI_EVENT_STA_START) {
-        esp_wifi_connect();
+        if (s_wifi && !s_hold) {
+            esp_wifi_connect();
+        }
     } else if (id == WIFI_EVENT_STA_CONNECTED) {
         s_wifi_retries = 0;
+        s_down_since_us = 0;
         link_up("wifi");
     } else if (id == WIFI_EVENT_STA_DISCONNECTED) {
+        if (!s_wifi) {
+            return; /* station used only for scans from the setup page */
+        }
         const wifi_event_sta_disconnected_t *d = data;
         link_down();
+        if (!s_down_since_us) {
+            s_down_since_us = esp_timer_get_time();
+        }
+        if (s_hold) {
+            return; /* paused for a scan; net_wifi_hold(false) reconnects */
+        }
         /* 1, 2, 4 ... 30 s between attempts so a missing access point does not flood the air */
         const uint32_t shift = s_wifi_retries < 5 ? s_wifi_retries : 5;
         uint64_t wait_ms = 1000ULL << shift;
@@ -177,22 +196,16 @@ static void on_wifi_event(void *arg, esp_event_base_t base, int32_t id, void *da
     }
 }
 
-static esp_err_t wifi_init(const char *hostname, const ldl_cfg_t *c)
+/* Driver, both interfaces and the event handlers. Used by Wi-Fi mode and by the setup
+ * hotspot (which also runs in Ethernet mode). Safe to call more than once. */
+esp_err_t net_wifi_ensure(void)
 {
-    if (!c->wifi_ssid[0]) {
-        ESP_LOGE(TAG, "net=wifi but wifi_ssid is not set");
-        app_set_error("wifi: wifi_ssid not set");
-        return ESP_ERR_INVALID_STATE;
+    if (s_wifi_ready) {
+        return ESP_OK;
     }
-    /* Ethernet unused: keep the LAN8720 and its oscillator off to save power. */
-    gpio_config_t pwr = {.pin_bit_mask = 1ULL << BOARD_ETH_PHY_POWER_GPIO, .mode = GPIO_MODE_OUTPUT};
-    gpio_config(&pwr);
-    gpio_set_level(BOARD_ETH_PHY_POWER_GPIO, 0);
-
-    s_wifi = true;
-    strlcpy(s_ssid, c->wifi_ssid, sizeof(s_ssid));
-    s_netif = esp_netif_create_default_wifi_sta();
-    if (!s_netif) {
+    s_sta_netif = esp_netif_create_default_wifi_sta();
+    s_ap_netif = esp_netif_create_default_wifi_ap();
+    if (!s_sta_netif || !s_ap_netif) {
         return ESP_FAIL;
     }
     const esp_timer_create_args_t ta = {.callback = wifi_reconnect, .name = "wifi_retry"};
@@ -202,7 +215,59 @@ static esp_err_t wifi_init(const char *hostname, const ldl_cfg_t *c)
     ESP_RETURN_ON_ERROR(esp_wifi_set_storage(WIFI_STORAGE_RAM), TAG, "wifi storage");
     ESP_RETURN_ON_ERROR(esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, on_wifi_event, NULL), TAG, "evt");
     ESP_RETURN_ON_ERROR(esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, on_got_ip, NULL), TAG, "evt");
+    s_wifi_ready = true;
+    return ESP_OK;
+}
 
+void net_wifi_hold(bool hold)
+{
+    s_hold = hold;
+    if (!s_wifi) {
+        return;
+    }
+    if (hold) {
+        esp_timer_stop(s_reconnect);
+        esp_wifi_disconnect();
+    } else if (!s_got_ip) {
+        esp_wifi_connect();
+    }
+}
+
+bool net_is_wifi(void)
+{
+    return s_wifi;
+}
+
+bool net_has_ip(void)
+{
+    return s_got_ip;
+}
+
+int64_t net_wifi_down_since_us(void)
+{
+    return s_wifi ? s_down_since_us : 0;
+}
+
+static esp_err_t wifi_init(const char *hostname, const ldl_cfg_t *c)
+{
+    /* Ethernet unused: keep the LAN8720 and its oscillator off to save power. */
+    gpio_config_t pwr = {.pin_bit_mask = 1ULL << BOARD_ETH_PHY_POWER_GPIO, .mode = GPIO_MODE_OUTPUT};
+    gpio_config(&pwr);
+    gpio_set_level(BOARD_ETH_PHY_POWER_GPIO, 0);
+
+    ESP_RETURN_ON_ERROR(net_wifi_ensure(), TAG, "wifi");
+    s_netif = s_sta_netif;
+    esp_netif_set_hostname(s_netif, hostname);
+    ESP_RETURN_ON_ERROR(esp_wifi_set_mode(WIFI_MODE_STA), TAG, "mode");
+    if (!c->wifi_ssid[0]) {
+        /* Not set up yet: the setup hotspot (started by main) is how it gets a network. */
+        ESP_LOGW(TAG, "net=wifi but no network is set: use the setup hotspot");
+        app_set_error("wifi: no network set, use the setup hotspot");
+        return esp_wifi_start();
+    }
+    s_wifi = true;
+    s_down_since_us = esp_timer_get_time();
+    strlcpy(s_ssid, c->wifi_ssid, sizeof(s_ssid));
     wifi_config_t wc = {0};
     strlcpy((char *)wc.sta.ssid, c->wifi_ssid, sizeof(wc.sta.ssid));
     strlcpy((char *)wc.sta.password, c->wifi_pass, sizeof(wc.sta.password));
@@ -210,9 +275,7 @@ static esp_err_t wifi_init(const char *hostname, const ldl_cfg_t *c)
     wc.sta.scan_method = WIFI_ALL_CHANNEL_SCAN;  /* strongest of several access points */
     wc.sta.sort_method = WIFI_CONNECT_AP_BY_SIGNAL;
     wc.sta.pmf_cfg.capable = true;
-    ESP_RETURN_ON_ERROR(esp_wifi_set_mode(WIFI_MODE_STA), TAG, "mode");
     ESP_RETURN_ON_ERROR(esp_wifi_set_config(WIFI_IF_STA, &wc), TAG, "config");
-    esp_netif_set_hostname(s_netif, hostname);
     xTaskCreate(net_watch_task, "net_watch", 3072, NULL, 3, NULL);
     ESP_LOGI(TAG, "wifi: connecting to '%s'", c->wifi_ssid);
     return esp_wifi_start();

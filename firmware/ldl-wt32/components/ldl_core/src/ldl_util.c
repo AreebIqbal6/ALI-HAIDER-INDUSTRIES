@@ -117,6 +117,53 @@ bool ldl_iso_parse(const char *s, int64_t *unix_ms)
     return true;
 }
 
+static int hex_val(char c)
+{
+    if (c >= '0' && c <= '9') return c - '0';
+    if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+    return -1;
+}
+
+bool ldl_form_value(const char *body, const char *key, char *out, size_t out_len)
+{
+    if (!body || !key || !out || out_len == 0) {
+        return false;
+    }
+    const size_t klen = strlen(key);
+    const char *p = body;
+    while (*p) {
+        const char *end = strchr(p, '&');
+        if (!end) {
+            end = p + strlen(p);
+        }
+        if ((size_t)(end - p) > klen && strncmp(p, key, klen) == 0 && p[klen] == '=') {
+            size_t n = 0;
+            for (const char *v = p + klen + 1; v < end; v++) {
+                char c = *v;
+                if (c == '+') {
+                    c = ' ';
+                } else if (c == '%' && v + 2 < end && hex_val(v[1]) >= 0 && hex_val(v[2]) >= 0) {
+                    c = (char)(hex_val(v[1]) * 16 + hex_val(v[2]));
+                    v += 2;
+                }
+                if (n + 1 >= out_len) {
+                    return false;
+                }
+                out[n++] = c;
+            }
+            out[n] = '\0';
+            return true;
+        }
+        if ((size_t)(end - p) == klen && strncmp(p, key, klen) == 0) { /* "key" with no '=' */
+            out[0] = '\0';
+            return true;
+        }
+        p = *end ? end + 1 : end;
+    }
+    return false;
+}
+
 int ldl_shift_unset_times(char *s, int len, int64_t delta_ms)
 {
     const int iso = LDL_ISO_LEN - 1; /* 24 characters between the quotes */

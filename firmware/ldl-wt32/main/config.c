@@ -14,6 +14,7 @@
 
 #include "app.h"
 #include "net.h"
+#include "portal.h"
 #include "ota.h"
 
 static const char *TAG = "cfg";
@@ -241,6 +242,17 @@ static int cmd_reboot(int argc, char **argv)
     return 0;
 }
 
+static int cmd_setup(int argc, char **argv)
+{
+    portal_open(15);
+    app_status_t s;
+    app_status_get(&s);
+    const size_t n = strlen(s.device_id);
+    printf("setup hotspot open for 15 minutes: Wi-Fi 'LDL-%s', password %s, page http://192.168.4.1/setup\n",
+           n >= 4 ? s.device_id + n - 4 : s.device_id, s.device_id);
+    return 0;
+}
+
 static int cmd_ota(int argc, char **argv)
 {
     if (argc != 2) {
@@ -269,6 +281,7 @@ void cfg_console_start(void)
         {.command = "get", .help = "get <key>", .func = cmd_get},
         {.command = "show", .help = "show config (token masked) and status", .func = cmd_show},
         {.command = "reboot", .help = "restart the device", .func = cmd_reboot},
+        {.command = "setup", .help = "open the Wi-Fi setup hotspot for 15 minutes", .func = cmd_setup},
         {.command = "ota", .help = "ota <url>  download and boot a new image (rollback protected)",
          .func = cmd_ota},
     };

@@ -109,6 +109,28 @@ The Kconfig defaults (`idf.py menuconfig` → *Loom Data Logger*) are the endpoi
 (empty), machine id, SNTP server, the classification windows (−300/+1000 ms),
 the failed-start pick limit (5), and the debounce time (20 ms).
 
+## Wi-Fi setup from a phone (firmware 0.3.0)
+
+No serial cable needed. The logger opens its own Wi-Fi **`LDL-<last 4 of the deviceId>`**, for
+example `LDL-58d7`. The password is the full 12-character **deviceId** (e.g. `b4a64a8258d7`), shown on
+the dashboard and by `show`.
+
+1. Join that Wi-Fi from a phone. The setup page opens by itself; if not, browse to `http://192.168.4.1/setup`.
+2. Pick the factory network, type its password, and press **Save and connect**. Under *Machine, token
+   and server* the same page can also set those, which is handy when installing many loggers.
+3. The logger restarts and joins the network. The hotspot is gone.
+
+The hotspot opens when:
+
+| Situation | How long |
+|---|---|
+| Wi-Fi mode but no network set yet | until a network is saved |
+| The Wi-Fi network cannot be reached for 3 minutes | until the logger is connected again |
+| Power switched on 3 times, each within 10 s | 15 minutes |
+| Console command `setup` | 15 minutes |
+
+The setup pages only answer while the hotspot is open; nobody on the factory network can reach them.
+
 ## LED codes
 
 | Pattern | Meaning |

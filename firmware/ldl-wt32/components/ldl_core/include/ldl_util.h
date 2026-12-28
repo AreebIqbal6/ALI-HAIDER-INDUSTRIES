@@ -35,6 +35,12 @@ bool ldl_iso_parse(const char *s, int64_t *unix_ms);
  */
 int ldl_shift_unset_times(char *s, int len, int64_t delta_ms);
 
+/**
+ * Reads `key` from an application/x-www-form-urlencoded body ("a=1&b=x%20y") into out,
+ * decoding '+' and %XX. Returns false if the key is missing or the value does not fit.
+ */
+bool ldl_form_value(const char *body, const char *key, char *out, size_t out_len);
+
 #define LDL_UUID_LEN 37 /* 36 chars + NUL */
 
 /**
