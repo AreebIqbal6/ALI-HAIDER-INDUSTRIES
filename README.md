@@ -15,7 +15,6 @@
 [![Next.js 16](https://img.shields.io/badge/Next.js-16.3-black?style=flat-square&logo=next.js)](https://nextjs.org/)
 [![React 19](https://img.shields.io/badge/React-19.2-149eca?style=flat-square&logo=react)](https://react.dev/)
 [![Supabase](https://img.shields.io/badge/Database-Supabase%20PostgreSQL-3ecf8e?style=flat-square&logo=supabase)](https://supabase.com/)
-[![ESP-IDF v5.3](https://img.shields.io/badge/Firmware-ESP--IDF%20v5.3%20(WT32--ETH01)-e7352c?style=flat-square&logo=espressif)](firmware/ldl-wt32/README.md)
 
 </div>
 
@@ -51,7 +50,7 @@ flowchart LR
 * **Weaving Shed Floor Matrix (`/`):** Live grid of connected looms sorted by loom number, status filter chips (`All`, `Running`, `Stopped`, `Long stop >5m`), instant search, in-card **Configure Loom** modal (`409` conflict checks on duplicate loom numbers), and **Assign Reason** modal for >5m stoppages.
 * **Loom Inspection & Pin Diagnostics:** Per-machine operational overview, live `XP_CBMP_P9` optocoupler pin inspector (`PI_STRT`, `PI_PP`, `PI_WD`, `PI_FD`), and shift stoppage history.
 * **Shift Production Analytics (`/analytics`):** Real-time Shift A (`08:00–20:00 PKT`) and Shift B (`20:00–08:00 PKT`) KPIs, Equipment Effectiveness (OEE), Downtime Pareto breakdown (`Recharts`), `CMPX` (stops per $10^5$ picks), `MTBF`, and `MTTR`.
-* **Production ESP-IDF Firmware (`firmware/ldl-wt32`):**
+* **Production ESP-IDF Firmware (kept in a separate private repository):**
   * Dedicated ESP32 `PCNT` hardware pick pulse counter + 20ms debounce + stop classifier (`FILLING > WARP > SELVEDGE > OTHER`).
   * 256 KB NOR-flash counter journal (max ~1s pick loss on power cut) + 640 KB flash outbox with automatic `replayed: true` recovery and UUIDv7 deduplication.
   * SNTP clock sync, serial console (`ldl>`), built-in device web status page (`http://<device-ip>/`), LED diagnostics, and HTTPS OTA with bootloader rollback.
@@ -69,7 +68,6 @@ flowchart LR
 | [`src/lib/contract/`](src/lib/contract/) | Data Contract v1 Zod schemas, UUIDv7 validator/generator, and 5-minute clock-skew guard. |
 | [`src/lib/ingest/`](src/lib/ingest/) | Framework-agnostic ingest pipeline (`auth.ts`, `validate.ts`, `rateLimit.ts`, `supabaseStore.ts`, `legacy.ts`). |
 | [`src/lib/localStore.ts`](src/lib/localStore.ts) | Atomic disk-persisted local store (`data/local_store.json`) for offline LAN pilot mode. |
-| [`firmware/ldl-wt32/`](firmware/ldl-wt32/README.md) | Production ESP-IDF v5.3 C firmware for WT32-ETH01 + Unity host unit test suite. |
 | [`contract/v1/`](contract/v1/README.md) | Shared Data Contract v1 specification and golden JSON fixtures tested by both backend and firmware. |
 | [`supabase/migrations/`](supabase/migrations/) | PostgreSQL schemas, `ingest_message` / `provision_device` RPCs, and RLS hardening migrations (`001`, `006`, `007`). |
 | [`scripts/`](scripts/) | CLI tools for device token provisioning (`provision-device.mjs`), HTTP batch simulation (`sim-http.mjs`), and pilot checks. |
@@ -116,7 +114,7 @@ npm run build && npm start
 
 ## Device Ingest (`Data Contract v1`)
 
-Loggers (`firmware/ldl-wt32`) POST up to **50 envelopes** (max 256 KB) to `POST /api/ingest/v1/batch` with `Authorization: Bearer <device token>` and `{ deviceId, envelopes }`. Supported envelope schemas: `ahi.loom.state/1.0`, `ahi.loom.event/1.0`, `ahi.loom.counters/1.0`, `ahi.device.health/1.0`.
+Loggers POST up to **50 envelopes** (max 256 KB) to `POST /api/ingest/v1/batch` with `Authorization: Bearer <device token>` and `{ deviceId, envelopes }`. Supported envelope schemas: `ahi.loom.state/1.0`, `ahi.loom.event/1.0`, `ahi.loom.counters/1.0`, `ahi.device.health/1.0`.
 
 | Status | Meaning | Device Behavior |
 | :--- | :--- | :--- |
@@ -135,7 +133,7 @@ Loggers (`firmware/ldl-wt32`) POST up to **50 envelopes** (max 256 KB) to `POST 
    NEXT_PUBLIC_SUPABASE_URL=... SUPABASE_SERVICE_ROLE_KEY=... \
      node scripts/provision-device.mjs --device e0e2e6aabbcc --machine PIC-427708 --loom-number 1
    ```
-2. Flash [`firmware/ldl-wt32`](firmware/ldl-wt32/README.md) and configure over serial (`115200 8N1`):
+2. Flash the logger firmware (separate private repository) and configure over serial (`115200 8N1`):
    ```text
    ldl> set url https://ali-haider-industries.vercel.app
    ldl> set token <printed-device-token>
@@ -164,4 +162,4 @@ SIM_DEVICE_TOKEN=<token> node scripts/sim-http.mjs \
   --device e0e2e6aabbcc --machine PIC-427708 --ticks 20
 ```
 
-To run the pure-C firmware unit tests (`34` Unity tests validating CRC32, UUIDv7, NOR-flash rings, stop classifier, and golden contract files), see [`firmware/ldl-wt32/README.md`](firmware/ldl-wt32/README.md).
+To run the pure-C firmware unit tests (`34` Unity tests validating CRC32, UUIDv7, NOR-flash rings, stop classifier, and golden contract files), see the firmware repository.
