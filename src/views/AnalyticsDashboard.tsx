@@ -12,6 +12,7 @@ import {
 import { useTelemetry } from '../contexts/TelemetryContext';
 import { isSupabaseEnabled, supabase } from '@/lib/supabase';
 import { TrendsPanel } from '../components/trends/TrendsPanel';
+import { ShiftComparisonTable } from '../components/trends/ShiftComparisonTable';
 import toast from 'react-hot-toast';
 import { Download, Printer, Radio } from 'lucide-react';
 
@@ -232,6 +233,8 @@ export const AnalyticsDashboard: React.FC = () => {
         </div>
       ) : (
         <>
+          <ShiftComparisonTable />
+
           {/* Top Analytics Cards */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3 sm:gap-4">
             {/* OEE Score Dial */}

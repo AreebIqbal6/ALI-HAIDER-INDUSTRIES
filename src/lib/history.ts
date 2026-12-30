@@ -49,7 +49,7 @@ function toPoint(start: number, r: TrendRow | undefined): TrendPoint {
     start: new Date(start).toISOString(),
     efficiencyPct: run + stop > 0 ? Math.round((run / (run + stop)) * 1000) / 10 : null,
     rpmAvg: run > 0 ? Math.round(Number(r?.rpm_run_ms ?? 0) / run) : null,
-    meters: Math.round(Number(r?.meters ?? 0) * 10) / 10,
+    meters: Math.round(Number(r?.meters ?? 0) * 100) / 100,
     picks: Number(r?.picks ?? 0),
     runMinutes: Math.round(run / 60_000),
     stopMinutes: Math.round(stop / 60_000),

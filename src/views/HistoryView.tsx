@@ -9,6 +9,7 @@ import { formatDay, toDateInput } from '@/lib/format';
 import { bucketStart, productionDayStart, type HistoryBucket } from '@/lib/shifts';
 import type { HistoryResponse, LoggerHealthResponse, TrendPoint } from '@/types/history';
 import { buildTrendRows, STOP_SERIES, TrendCharts } from '@/components/trends/TrendCharts';
+import { ShiftComparisonTable } from '@/components/trends/ShiftComparisonTable';
 import { StopHistory } from '@/components/trends/StopHistory';
 
 const DAY = 86_400_000;
@@ -257,6 +258,11 @@ export const HistoryView: React.FC = () => {
           </div>
         ))}
       </dl>
+
+      <ShiftComparisonTable
+        machineId={machineId}
+        lineNumber={scope.startsWith('line:') ? Number(scope.slice(5)) : null}
+      />
 
       {!hasData ? (
         !error && !invalid && !tooLong && (

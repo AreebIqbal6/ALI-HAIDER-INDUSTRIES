@@ -12,15 +12,17 @@ import {
   History,
   Tag,
   Zap,
+  Table2,
 } from 'lucide-react';
 import { HardwarePinInspector } from '../components/omniplus/HardwarePinInspector';
 import Link from 'next/link';
 import { TrendsPanel } from '../components/trends/TrendsPanel';
+import { ShiftComparisonTable } from '../components/trends/ShiftComparisonTable';
 import { StopHistory } from '../components/trends/StopHistory';
 import { MaintenancePanel } from '../components/maintenance/MaintenancePanel';
 import { OPERATOR_REASON_LABELS } from '../types';
 
-type Tab = 'subsystems' | 'hardware' | 'trends' | 'logs' | 'maintenance';
+type Tab = 'subsystems' | 'shifts' | 'hardware' | 'trends' | 'logs' | 'maintenance';
 
 export const LoomDashboard: React.FC = () => {
   const { looms, selectedMachineId, setSelectedMachineId } = useTelemetry();
@@ -154,6 +156,18 @@ export const LoomDashboard: React.FC = () => {
         >
           <Cpu size={14} />
           <span>Operational Overview</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('shifts')}
+          className={`flex items-center gap-1.5 py-2 min-h-[40px] px-3 rounded-lg text-xs font-medium transition-colors whitespace-nowrap cursor-pointer ${
+            activeTab === 'shifts'
+              ? 'bg-slate-900 text-white shadow-sm'
+              : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+          }`}
+        >
+          <Table2 size={14} />
+          <span>Shifts</span>
         </button>
         <button
           type="button"
@@ -295,6 +309,15 @@ export const LoomDashboard: React.FC = () => {
 
             {/* Hardware Pin Diagnostics */}
             <HardwarePinInspector loom={loom} />
+          </div>
+        )}
+
+        {activeTab === 'shifts' && (
+          <div className="max-w-5xl mx-auto">
+            <ShiftComparisonTable
+              machineId={loom.machineId}
+              title={`Production shift monitoring — Loom #${loom.loomNumber ?? '—'}`}
+            />
           </div>
         )}
 
